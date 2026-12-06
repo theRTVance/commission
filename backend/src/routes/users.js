@@ -48,6 +48,7 @@ router.post('/', requireAuth, requireAdmin, async (req, res) => {
   const { name, email, role, pin, avatar_color } = req.body;
   if (!name || !pin || !role) return res.status(400).json({ error: 'name, pin, and role are required' });
   if (!['child', 'parent', 'admin', 'kiosk'].includes(role)) return res.status(400).json({ error: 'Invalid role' });
+  if (!/^[0-9]{4}$/.test(String(pin))) return res.status(400).json({ error: 'PIN must be exactly 4 digits' });
 
   try {
     const pin_hash = await bcrypt.hash(String(pin), 10);
@@ -132,6 +133,7 @@ router.patch('/:id', requireAuth, blockKiosk, async (req, res) => {
       params.push(val);
     }
     if (pin) {
+      if (!/^[0-9]{4}$/.test(String(pin))) return res.status(400).json({ error: 'PIN must be exactly 4 digits' });
       const pin_hash = await bcrypt.hash(String(pin), 10);
       updates.push(`pin_hash=$${p++}`, `pin_attempts=0`, `locked_until=NULL`);
       params.push(pin_hash);

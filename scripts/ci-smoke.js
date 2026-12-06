@@ -19,6 +19,14 @@ function check(name, ok, detail = '') { console.log(`${ok ? 'PASS' : 'FAIL'}  ${
   const admin = (Array.isArray(users) ? users : users?.users || []).find(u => u.role === 'admin');
   if (!check('admin user listed', !!admin)) return;
   check('login', (await call('POST', '/auth/login', { userId: admin.id, pin: PIN })).status === 200);
+  const bad = await call('POST', '/users', { name: 'CI Kid', role: 'child', pin: '123456' });
+  check('add user rejects non-4-digit PIN', bad.status === 400, `HTTP ${bad.status}`);
+  const kid = await call('POST', '/users', { name: 'CI Kid', role: 'child', pin: '1357' });
+  const kidId = kid.body?.id || kid.body?.user?.id;
+  check('admin adds a child user', kid.status < 300 && !!kidId, `HTTP ${kid.status}`);
+  const adminCookie = cookie; cookie = '';
+  check('new user can log in', (await call('POST', '/auth/login', { userId: kidId, pin: '1357' })).status === 200);
+  cookie = adminCookie;
   const created = await call('POST', '/chores', { task_name: 'CI smoke chore', assigned_user_id: admin.id });
   const id = created.body?.id || created.body?.chore?.id;
   if (!check('create chore', created.status < 300 && !!id, `HTTP ${created.status}`)) return;

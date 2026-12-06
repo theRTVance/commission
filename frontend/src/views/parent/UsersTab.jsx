@@ -114,7 +114,7 @@ function UserForm({ user, onClose, onSaved }) {
   async function handleSave() {
     setError('');
     if (!name.trim()) return setError('Name is required');
-    if (!isEdit && pin.length < 4) return setError('PIN must be 4 digits');
+    if (!isEdit && pin.length !== 4) return setError('PIN must be 4 digits');
     if (!isEdit && pin !== confirmPin) return setError('PINs do not match');
     if (pin && pin !== confirmPin) return setError('PINs do not match');
 
@@ -132,6 +132,7 @@ function UserForm({ user, onClose, onSaved }) {
           school_notifications_blocked: blockSchool,
         },
       };
+      if (pin && pin.length !== 4) return setError("PIN must be 4 digits");
       if (pin) body.pin = pin;
 
       if (isEdit) {
@@ -220,15 +221,15 @@ function UserForm({ user, onClose, onSaved }) {
 
         <div className="form-group">
           <label className="form-label">{isEdit ? 'New PIN (leave blank to keep)' : 'PIN * (4 digits)'}</label>
-          <input className="form-input" type="password" inputMode="numeric" maxLength={6}
-            value={pin} onChange={e => setPin(e.target.value)} placeholder="4-digit PIN" />
+          <input className="form-input" type="password" inputMode="numeric" maxLength={4}
+            value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ""))} placeholder="4-digit PIN" />
         </div>
 
         {(pin || !isEdit) && (
           <div className="form-group">
             <label className="form-label">Confirm PIN</label>
-            <input className="form-input" type="password" inputMode="numeric" maxLength={6}
-              value={confirmPin} onChange={e => setConfirmPin(e.target.value)} placeholder="Repeat PIN" />
+            <input className="form-input" type="password" inputMode="numeric" maxLength={4}
+              value={confirmPin} onChange={e => setConfirmPin(e.target.value.replace(/\D/g, ""))} placeholder="Repeat PIN" />
           </div>
         )}
 
