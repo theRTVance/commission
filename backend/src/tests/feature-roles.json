@@ -1,0 +1,303 @@
+{
+  "_comment": "Source of truth for role-based feature access. Edit this file when access intentionally changes. Tests read this file — a failing test means a regression OR this file needs updating. Entries marked 'code currently requireParent — task open' mean the JSON reflects intended behavior; the backend middleware needs updating to match.",
+  "roles": ["child", "parent", "admin", "kiosk"],
+
+  "routes": [
+
+    { "_group": "AUTH" },
+    { "method": "GET",    "path": "/api/auth/users",                                          "child": 200, "parent": 200, "admin": 200, "kiosk": 200,  "note": "Anyone fetches user list for login profile picker (no auth)" },
+    { "method": "POST",   "path": "/api/auth/login",                                          "child": 200, "parent": 200, "admin": 200, "kiosk": 200,  "note": "LAN only — no login permitted without local wifi (v1.0.0 enforcement pending)" },
+    { "method": "POST",   "path": "/api/auth/logout",                                         "child": 200, "parent": 200, "admin": 200, "kiosk": 200,  "note": "All auth users can log out" },
+    { "method": "GET",    "path": "/api/auth/me",                                             "child": 200, "parent": 200, "admin": 200, "kiosk": 200,  "note": "All auth users fetch own session info" },
+
+    { "_group": "COMPLETED EXAMPLES" },
+    { "method": "GET",    "path": "/api/chores/:id/examples",                                 "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Parent picks AI example photos" },
+    { "method": "PUT",    "path": "/api/chores/:id/examples",                                 "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Parent saves AI example photos" },
+
+    { "_group": "REMOVE CHORE IMAGE" },
+    { "method": "DELETE", "path": "/api/chores/:id/images/:imageId",                          "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Parent removes a saved reference photo" },
+
+    { "_group": "WEBAUTHN" },
+    { "method": "GET",    "path": "/api/auth/webauthn/register-options",                      "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users start WebAuthn registration — LAN only (requireLan)" },
+    { "method": "POST",   "path": "/api/auth/webauthn/register-verify",                       "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users complete WebAuthn credential registration" },
+    { "method": "GET",    "path": "/api/auth/webauthn/auth-options",                          "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users start WebAuthn authentication challenge" },
+    { "method": "POST",   "path": "/api/auth/webauthn/auth-verify",                           "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users complete WebAuthn authentication" },
+    { "method": "GET",    "path": "/api/auth/webauthn/admin-list",                            "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only admin lists all WebAuthn credentials" },
+    { "method": "DELETE", "path": "/api/auth/webauthn/admin-revoke/__CRED_ID__",              "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only admin revokes a WebAuthn credential" },
+
+    { "_group": "CHORES" },
+    { "method": "GET",    "path": "/api/chores",                                              "child": 200, "parent": 200, "admin": 200, "kiosk": 200,  "note": "All auth users list chores — kiosk displays on homescreen" },
+    { "method": "GET",    "path": "/api/chores/__CHORE_ID__",                                 "child": 200, "parent": 200, "admin": 200, "kiosk": 200,  "note": "All auth users fetch single chore" },
+    { "method": "GET",    "path": "/api/chores/image/__CHORE_ID__/__TYPE__/__FILE__",         "child": 200, "parent": 200, "admin": 200, "kiosk": 200,  "note": "All auth users retrieve chore images" },
+    { "method": "GET",    "path": "/api/chores/__CHORE_ID__/reminders",                       "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ view chore reminders" },
+    { "method": "POST",   "path": "/api/chores",                                              "child": 403, "parent": 201, "admin": 201, "kiosk": 403,  "note": "Only parent+ create chores" },
+    { "method": "POST",   "path": "/api/chores/predefined",                                   "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users self-assign a predefined chore" },
+    { "method": "POST",   "path": "/api/chores/__CHORE_ID__/submit",                          "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users submit a chore for review (child restricted by date/time window — see behaviors)" },
+    { "method": "POST",   "path": "/api/chores/__CHORE_ID__/approve",                         "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ approve chore" },
+    { "method": "POST",   "path": "/api/chores/__CHORE_ID__/reject",                          "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ reject chore" },
+    { "method": "POST",   "path": "/api/chores/__CHORE_ID__/adjust-payment",                  "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ adjust payment amount on a chore" },
+    { "method": "POST",   "path": "/api/chores/__CHORE_ID__/accept-adjustment",               "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users respond to a payment adjustment (child can dispute — see behaviors)" },
+    { "method": "POST",   "path": "/api/chores/__CHORE_ID__/comment",                         "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users add a comment to a chore" },
+    { "method": "POST",   "path": "/api/chores/__CHORE_ID__/images",                          "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users upload reference images to a chore" },
+    { "method": "POST",   "path": "/api/chores/__CHORE_ID__/replace",                         "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ replace a chore template" },
+    { "method": "PATCH",  "path": "/api/chores/__CHORE_ID__",                                 "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ edit chore" },
+    { "method": "DELETE", "path": "/api/chores/__CHORE_ID__",                                 "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ delete chore" },
+
+    { "_group": "CHORES — BULK AI DETECT" },
+    { "method": "GET",    "path": "/api/chores/bulk-detect/status",                           "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users check bulk detect job status" },
+    { "method": "POST",   "path": "/api/chores/bulk-detect",                                  "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ submit photos for AI bulk chore detection" },
+    { "method": "PUT",    "path": "/api/chores/bulk-detect/tier",                             "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ set bulk detect usage tier" },
+    { "method": "POST",   "path": "/api/chores/bulk-detect/reset-usage",                      "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only admin resets bulk detect usage counter" },
+    { "method": "POST",   "path": "/api/chores/bulk-confirm",                                 "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ confirm bulk detect results into chores" },
+    { "method": "GET",    "path": "/api/chores/bulk-detect/image/__SESSION__/__FILE__",       "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ retrieve bulk detect session images" },
+
+    { "_group": "BANKING" },
+    { "method": "GET",    "path": "/api/banking/balance/__USER_ID__",                         "child": 200, "parent": 200, "admin": 200, "kiosk": 200,  "note": "All auth users see balance — kiosk displays on homescreen" },
+    { "method": "GET",    "path": "/api/banking/ledger/__USER_ID__",                          "child": 200, "parent": 200, "admin": 200, "kiosk": 200,  "note": "All auth users view ledger (child limited to 90-day window — see behaviors)" },
+    { "method": "GET",    "path": "/api/banking/transaction/__TX_ID__",                       "child": 200, "parent": 200, "admin": 200, "kiosk": 200,  "note": "All auth users fetch single transaction" },
+    { "method": "GET",    "path": "/api/banking/statements/__USER_ID__",                      "child": 200, "parent": 200, "admin": 200, "kiosk": 200,  "note": "All auth users list monthly statements" },
+    { "method": "GET",    "path": "/api/banking/statements/__USER_ID__/__YEAR__/__MONTH__",   "child": 200, "parent": 200, "admin": 200, "kiosk": 200,  "note": "All auth users fetch a monthly statement detail" },
+    { "method": "GET",    "path": "/api/banking/receipt/__TX_ID__",                           "child": 200, "parent": 200, "admin": 200, "kiosk": 200,  "note": "All auth users retrieve expense receipt image" },
+    { "method": "GET",    "path": "/api/banking/punishment-image/__TX_ID__",                  "child": 200, "parent": 200, "admin": 200, "kiosk": 200,  "note": "All auth users retrieve punishment image" },
+    { "method": "GET",    "path": "/api/banking/family",                                      "child": 200, "parent": 200, "admin": 200, "kiosk": 200,  "note": "All auth users see family banking overview — kiosk displays on homescreen" },
+    { "method": "GET",    "path": "/api/banking/pending-expenses",                            "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ view pending expense approvals" },
+    { "method": "POST",   "path": "/api/banking/expense",                                     "child": 201, "parent": 201, "admin": 201, "kiosk": 403,  "note": "All auth users submit a child expense (child blocked if balance <= 0 — see behaviors)" },
+    { "method": "POST",   "path": "/api/banking/expense/parent",                              "child": 403, "parent": 201, "admin": 201, "kiosk": 403,  "note": "Only parent+ charge child directly" },
+    { "method": "POST",   "path": "/api/banking/punishment",                                  "child": 403, "parent": 201, "admin": 201, "kiosk": 403,  "note": "Only parent+ create punishment" },
+    { "method": "POST",   "path": "/api/banking/note/__TX_ID__",                              "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users add a note to a transaction" },
+    { "method": "PUT",    "path": "/api/banking/expense/__TX_ID__/approve",                   "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ approve child expense" },
+    { "method": "PUT",    "path": "/api/banking/expense/__TX_ID__/reject",                    "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ reject child expense" },
+    { "method": "PUT",    "path": "/api/banking/expense/__TX_ID__/reverse",                   "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ reverse an approved expense" },
+    { "method": "PUT",    "path": "/api/banking/punishment/__TX_ID__/dispute",                "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users can dispute a punishment (child within 168h window — see behaviors)" },
+    { "method": "PUT",    "path": "/api/banking/punishment/__TX_ID__/approve",                "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ approve a punishment dispute" },
+    { "method": "PUT",    "path": "/api/banking/punishment/__TX_ID__/cancel",                 "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ cancel a punishment" },
+    { "method": "PATCH",  "path": "/api/banking/punishment/__TX_ID__/amount",                 "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ edit punishment amount" },
+
+    { "_group": "USERS" },
+    { "method": "GET",    "path": "/api/users",                                               "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ list users" },
+    { "method": "GET",    "path": "/api/users/__USER_ID__",                                   "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users fetch a user profile (child restricted to own — see behaviors)" },
+    { "method": "GET",    "path": "/api/users/__USER_ID__/bank",                              "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users fetch user bank summary" },
+    { "method": "POST",   "path": "/api/users",                                               "child": 403, "parent": 403, "admin": 201, "kiosk": 403,  "note": "Only admin creates users" },
+    { "method": "PATCH",  "path": "/api/users/__USER_ID__",                                   "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Parent can edit sleep/school times only; admin can edit all fields (code currently requireAdmin — task open)" },
+    { "method": "PATCH",  "path": "/api/users/__USER_ID__/preferred-payday",                  "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only admin sets a user's preferred payday" },
+    { "method": "PATCH",  "path": "/api/users/__USER_ID__/notifications",                     "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users update own notification settings" },
+
+    { "_group": "DEVICES" },
+    { "method": "GET",    "path": "/api/devices",                                             "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only admin lists all devices" },
+    { "method": "GET",    "path": "/api/devices/requests",                                    "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only admin sees device requests" },
+    { "method": "GET",    "path": "/api/devices/mine",                                        "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users list their own registered devices" },
+    { "method": "GET",    "path": "/api/devices/poll/__TOKEN__",                              "child": 200, "parent": 200, "admin": 200, "kiosk": 200,  "note": "Anyone polls device registration status by token (no auth)" },
+    { "method": "POST",   "path": "/api/devices/request",                                     "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users request a new device key" },
+    { "method": "POST",   "path": "/api/devices/refresh",                                     "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users refresh device key — LAN only" },
+    { "method": "POST",   "path": "/api/devices/register-user",                               "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users register their account to a device" },
+    { "method": "POST",   "path": "/api/devices/activate",                                    "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Own device + LAN only for all roles; admin + passkey required to activate another user's device — see behaviors" },
+    { "method": "POST",   "path": "/api/devices/requests/__DEVICE_ID__/dismiss",              "child": 403, "parent": 403, "admin": 404, "kiosk": 403,  "note": "Only admin dismisses a pending device request (no step-up); 404 = id not pending" },
+    { "method": "POST",   "path": "/api/devices/approve/__DEVICE_ID__",                       "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only admin (+ WebAuthn step-up within 5min) approves a device request" },
+    { "method": "POST",   "path": "/api/devices/__DEVICE_ID__/revoke",                        "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only admin (+ WebAuthn step-up within 5min) revokes a device" },
+    { "method": "PATCH",  "path": "/api/devices/__DEVICE_ID__",                               "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only admin edits device metadata" },
+
+    { "_group": "PREDEFINED CHORES" },
+    { "method": "GET",    "path": "/api/predefined",                                          "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users see predefined chore list" },
+    { "method": "GET",    "path": "/api/predefined/all",                                      "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ view full predefined library including inactive" },
+    { "method": "GET",    "path": "/api/predefined/pending",                                  "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Admin reviews newly-added predefined chores; items go live immediately but admin is notified and can remove" },
+    { "method": "POST",   "path": "/api/predefined",                                          "child": 403, "parent": 201, "admin": 201, "kiosk": 403,  "note": "Only parent+ create predefined chore" },
+    { "method": "POST",   "path": "/api/predefined/submit",                                   "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ bulk-submit predefined chores" },
+    { "method": "POST",   "path": "/api/predefined/__PRED_ID__/approve",                      "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only admin approves a pending predefined chore" },
+    { "method": "PATCH",  "path": "/api/predefined/__PRED_ID__",                              "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ edit predefined chore" },
+    { "method": "DELETE", "path": "/api/predefined/__PRED_ID__",                              "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ delete predefined chore" },
+
+    { "_group": "NOTIFICATIONS" },
+    { "method": "GET",    "path": "/api/sync/stamps",                                        "child": 200, "parent": 200, "admin": 200, "kiosk": 200,  "note": "All auth users poll change stamps; child sees only own entry" },
+    { "method": "GET",    "path": "/api/notifications/vapid-key",                             "child": 200, "parent": 200, "admin": 200, "kiosk": 200,  "note": "LAN or active passkey session required — v1.0.0 enforcement pending" },
+    { "method": "GET",    "path": "/api/notifications/status",                                "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users check own push notification status" },
+    { "method": "GET",    "path": "/api/notifications/summary",                               "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users get notification summary" },
+    { "method": "GET",    "path": "/api/notifications/children-status",                       "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Child gets empty array, parent/admin get real data — see behaviors" },
+    { "method": "POST",   "path": "/api/notifications/subscribe",                             "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users subscribe to push notifications" },
+    { "method": "POST",   "path": "/api/notifications/test",                                  "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users send themselves a test push notification" },
+    { "method": "POST",   "path": "/api/notifications/report-status",                         "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users report push delivery status back to server" },
+    { "method": "POST",   "path": "/api/notifications/fcm-token",                            "child": 400, "parent": 400, "admin": 400, "kiosk": 403,  "note": "Android app registers FCM token; 400 = empty body reached handler" },
+    { "method": "DELETE", "path": "/api/notifications/fcm-token",                            "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Android app removes its FCM token on logout" },
+    { "method": "DELETE", "path": "/api/notifications/unsubscribe",                           "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users unsubscribe from push notifications" },
+
+    { "_group": "ADMIN" },
+    { "method": "GET",    "path": "/api/admin/uptime",                                        "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ see uptime" },
+    { "method": "GET",    "path": "/api/admin/export",                                        "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ export data" },
+    { "method": "POST",   "path": "/api/admin/simulate-payday",                               "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only admin triggers payday (code currently requireParent — task open)" },
+    { "method": "DELETE", "path": "/api/admin/test-data",                                     "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only admin deletes test data records (code currently requireParent — task open)" },
+    { "method": "POST",   "path": "/api/admin/seed-test-data",                                "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only admin seeds test data (code currently requireParent — task open)" },
+    { "method": "POST",   "path": "/api/admin/run-archive",                                   "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only admin triggers data archive job (code currently requireParent — task open)" },
+    { "method": "POST",   "path": "/api/admin/generate-statement",                            "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only admin generates monthly bank statement (code currently requireParent — task open)" },
+    { "method": "GET",    "path": "/api/admin/storage-stats",                                 "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only admin views storage stats (code currently requireParent — task open)" },
+    { "method": "DELETE", "path": "/api/admin/purge-old-data/__DAYS__",                       "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only admin purges data older than N days (code currently requireParent — task open)" },
+    { "method": "GET",    "path": "/api/admin/time",                                          "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only admin reads server time override — dev mode (code currently requireParent — task open)" },
+    { "method": "POST",   "path": "/api/admin/set-time",                                      "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only admin sets server time override — dev mode (code currently requireParent — task open)" },
+    { "method": "POST",   "path": "/api/admin/trigger-job",                                   "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only admin manually triggers background jobs — dev mode (code currently requireParent — task open)" },
+    { "method": "GET",    "path": "/api/admin/voice-test/voices",                             "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Admin-only — was unauthenticated until 2026-07-11 audit fix" },
+    { "method": "POST",   "path": "/api/admin/voice-test",                                    "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Admin-only — was unauthenticated until 2026-07-11 audit fix" }
+
+  ],
+
+  "behaviors": [
+    {
+      "id": "child_back_button_delay",
+      "description": "ChildApp double-tap back within 2 seconds exits app",
+      "who": "child only",
+      "where": "frontend/src/views/ChildApp.jsx lines 91,100",
+      "how": "Back handler checks timestamp diff < 2000ms"
+    },
+    {
+      "id": "child_ledger_window",
+      "description": "Child banking ledger limited to 90-day active window",
+      "who": "child only",
+      "where": "backend/src/routes/banking.js",
+      "how": "LEDGER_ACTIVE_DISPLAY_DAYS config, filtered server-side"
+    },
+    {
+      "id": "child_submit_date_restriction",
+      "description": "Child cannot submit chore before due_date",
+      "who": "child only",
+      "where": "backend/src/routes/chores.js lines 1098-1108",
+      "how": "Date-only comparison, ignores time-of-day"
+    },
+    {
+      "id": "child_submit_time_window",
+      "description": "Child cannot submit outside window_start/window_end",
+      "who": "child only",
+      "where": "backend/src/routes/chores.js lines 1109-1129",
+      "how": "Overnight windows supported (end < start)"
+    },
+    {
+      "id": "child_spending_blocked_at_zero",
+      "description": "Child cannot create expense if balance <= 0",
+      "who": "child only",
+      "where": "backend/src/routes/banking.js",
+      "how": "KID_SPENDING_BLOCKED_AT_ZERO config"
+    },
+    {
+      "id": "punishment_dispute_window",
+      "description": "Child can only dispute a punishment within 168 hours of it being created",
+      "who": "child only",
+      "where": "backend/src/routes/banking.js",
+      "how": "PUNISHMENT_DISPUTE_WINDOW_HOURS config"
+    },
+    {
+      "id": "child_payment_adjustment_dispute",
+      "description": "When a parent adjusts payment on a submitted chore, child responds by disputing — not accepting/rejecting",
+      "who": "child only",
+      "where": "backend/src/routes/chores.js POST /:id/accept-adjustment",
+      "how": "Child submits a dispute on the adjustment rather than an accept/reject toggle"
+    },
+    {
+      "id": "child_cannot_edit_profile",
+      "description": "Child cannot edit their own profile — PATCH /users/:id is blocked for child regardless of caller; child-editable fields (notifications) use the separate PATCH /:id/notifications route",
+      "who": "child blocked",
+      "where": "backend/src/routes/users.js PATCH /:id",
+      "how": "requireAdmin middleware on the general edit route"
+    },
+    {
+      "id": "parent_user_edit_partial",
+      "description": "Parent can only edit sleep/school times on a user; admin can edit all user fields",
+      "who": "parent and admin",
+      "where": "backend/src/routes/users.js PATCH /:id",
+      "how": "Field-level permission check to be added — code currently requireAdmin (task open)"
+    },
+    {
+      "id": "admin_tab_dev_mode",
+      "description": "Admin tab only visible when commission-dev-mode localStorage = true — toggle must be restricted to admin role only",
+      "who": "admin only",
+      "where": "frontend/src/views/SettingsTab.jsx line 591",
+      "how": "Should be user.role === 'admin' check — currently user.role !== 'child' (bug — task open)"
+    },
+    {
+      "id": "users_tab_add_edit_admin_only",
+      "description": "Add User and Edit User buttons only visible to admin role",
+      "who": "admin only",
+      "where": "frontend/src/views/UsersTab.jsx lines 34-36",
+      "how": "user.role === 'admin' check"
+    },
+    {
+      "id": "notifications_children_status_child_empty",
+      "description": "GET /notifications/children-status returns empty array for child role",
+      "who": "child gets [] — real data for parent/admin",
+      "where": "backend/src/routes/notifications.js line 141",
+      "how": "role check before query"
+    },
+    {
+      "id": "kiosk_read_only",
+      "description": "Kiosk role: display-only, no actions, no backend modifications",
+      "who": "kiosk only",
+      "where": "frontend/src/views/KioskApp.jsx",
+      "how": "App.jsx routes kiosk role to KioskApp which has no action buttons"
+    },
+    {
+      "id": "device_approve_revoke_stepup",
+      "description": "Device approve and revoke require WebAuthn step-up re-verification within 5-minute window — if expired, prompts a fresh passkey challenge even if already logged in",
+      "who": "admin only",
+      "where": "backend/src/routes/devices.js POST /approve/:id and POST /:id/revoke",
+      "how": "requireStepUp middleware checks timestamp of last WebAuthn verification"
+    },
+    {
+      "id": "device_activate_own_lan_only",
+      "description": "Any auth user can activate their OWN device but only on local wifi; admin can activate any device but only with an active passkey session",
+      "who": "all auth users (own device + LAN); admin (any device + passkey)",
+      "where": "backend/src/routes/devices.js POST /activate",
+      "how": "LAN check + ownership check in handler; passkey session check for admin cross-user activation"
+    },
+    {
+      "id": "webauthn_registration_lan_only",
+      "description": "WebAuthn credential registration is restricted to LAN (local network) only — cannot register a passkey from outside the house",
+      "who": "all auth users",
+      "where": "backend/src/routes/webauthn.js GET /register-options",
+      "how": "requireLan middleware blocks external requests"
+    },
+    {
+      "id": "bulk_ai_tier_quota",
+      "description": "Bulk AI detect usage is tracked per tier; parent can change tier; only admin can reset the usage counter",
+      "who": "parent changes tier; admin resets counter",
+      "where": "backend/src/routes/chores.js PUT /bulk-detect/tier and POST /bulk-detect/reset-usage",
+      "how": "Usage counter tracked server-side; tier sets quota ceiling"
+    },
+    {
+      "id": "push_subscription_per_device_user",
+      "description": "Push notification subscription is scoped per device and per user — each device/user pair maintains its own push endpoint",
+      "who": "all auth users",
+      "where": "backend/src/routes/notifications.js POST /subscribe",
+      "how": "Subscription stored with user_id + device identifier"
+    },
+    {
+      "id": "settings_tab_role_gates",
+      "description": "Settings tab shows different sections by role: child sees read-only payday only; parent sees most settings; admin sees all including device manager and global payday config",
+      "who": "role-dependent",
+      "where": "frontend/src/views/SettingsTab.jsx lines 490-693",
+      "how": "Multiple user.role checks gate individual setting cards"
+    },
+    {
+      "id": "transaction_detail_role_actions",
+      "description": "TransactionDetail shows different actions by role: child can dispute punishments and add questions; parent can approve/reject/reverse expenses and cancel/approve punishment disputes; admin can also reverse expenses",
+      "who": "role-dependent",
+      "where": "frontend/src/components/banking/TransactionDetail.jsx lines 55-56, 311-462",
+      "how": "isParent = user.role !== 'child'; isAdmin = user.role === 'admin'"
+    },
+    {
+      "id": "login_lan_or_passkey_required",
+      "description": "No login permitted without being on LAN or having an existing passkey — first login auto-creates passkey; admin must approve before access granted",
+      "who": "all users",
+      "where": "backend/src/routes/auth.js POST /login",
+      "how": "LAN check + passkey presence check on login — not yet built (v1.0.0 task open)"
+    },
+    {
+      "id": "camera_capture_delay",
+      "description": "Camera capture has a countdown delay before capture fires",
+      "who": "TBD — scope under review (task open)",
+      "where": "frontend/src/components/common/CameraCapture.jsx",
+      "how": "TBD"
+    },
+    {
+      "id": "ai_review_notification_targets",
+      "description": "When AI judges a submitted chore, push notifications are sent — recipient roles and timing TBD",
+      "who": "TBD — under review (task open)",
+      "where": "backend/src/utils/aiReview.js",
+      "how": "TBD"
+    }
+  ]
+}

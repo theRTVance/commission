@@ -1,0 +1,24 @@
+{
+  "name": "choreboard-frontend",
+  "version": "0.9.7",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run check:camera && vite build",
+    "check:camera": "for f in src/components/banking/ExpenseForm.jsx src/components/banking/ParentExpenseForm.jsx src/components/banking/PunishmentForm.jsx src/components/chores/PredefinedPicker.jsx; do grep -qE 'CameraCapture|PhotoPicker' \"$f\" || { echo \"REGRESSION: $f missing CameraCapture or PhotoPicker import — forms must offer both camera and gallery\"; exit 1; }; done",
+    "postbuild": "chmod -R o+rx dist",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@simplewebauthn/browser": "^13.3.0",
+    "qrcode": "1.5.4",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "react-router-dom": "^6.30.4"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "4.7.0",
+    "vite": "5.4.21",
+    "vite-plugin-pwa": "0.19.8"
+  }
+}

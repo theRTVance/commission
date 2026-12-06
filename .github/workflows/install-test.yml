@@ -1,0 +1,28 @@
+name: install-test
+# Proves a stranger can install on a clean Ubuntu box. Uses NO AI keys, so it never spends money.
+on: [push, pull_request]
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Write answers file
+        run: |
+          cat > answers.env <<'EOF'
+          APP_DOMAIN=localhost
+          APP_PORT=3001
+          ADMIN_NAME=CI Admin
+          ADMIN_PIN=482913
+          AI_MODE=none
+          VOICE_MODE=off
+          EOF
+      - name: Install
+        run: bash install.sh --answers answers.env --no-systemd
+      - name: Re-run (must be idempotent)
+        run: bash install.sh --answers answers.env --no-systemd
+      - name: Smoke test — login, create + approve a chore
+        run: node scripts/ci-smoke.js
+      - if: failure()
+        run: tail -50 /tmp/commission.log || true

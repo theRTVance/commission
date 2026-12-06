@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Handle / tube -->
+  <line x1="30" y1="12" x2="55" y2="65" stroke="#5b21b6" stroke-width="7" stroke-linecap="round"/>
+  <!-- Handle grip -->
+  <rect x="23" y="8" width="14" height="10" rx="5" fill="#7c3aed"/>
+  <!-- Main body -->
+  <ellipse cx="60" cy="70" rx="22" ry="15" fill="#7c3aed"/>
+  <!-- Body highlight -->
+  <ellipse cx="55" cy="65" rx="10" ry="6" fill="#a78bfa" opacity="0.5"/>
+  <!-- Power indicator -->
+  <circle cx="72" cy="64" r="4" fill="#22c55e"/>
+  <circle cx="72" cy="64" r="2" fill="#86efac"/>
+  <!-- Wheels -->
+  <circle cx="47" cy="82" r="6" fill="#4c1d95"/>
+  <circle cx="47" cy="82" r="3" fill="#7c3aed"/>
+  <circle cx="70" cy="82" r="6" fill="#4c1d95"/>
+  <circle cx="70" cy="82" r="3" fill="#7c3aed"/>
+  <!-- Suction base / floor head -->
+  <rect x="34" y="84" width="42" height="8" rx="4" fill="#6d28d9"/>
+  <!-- Suction strip -->
+  <rect x="34" y="88" width="42" height="3" rx="2" fill="#4c1d95"/>
+</svg>

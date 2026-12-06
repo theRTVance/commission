@@ -1,0 +1,52 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Commission — systemd service for the Node.js backend
+#
+# This is a TEMPLATE — __USER__/__GROUP__/__APP_DIR__ are placeholders.
+# Run `node install/setup-wizard.js` to generate a filled-in copy automatically,
+# or substitute them by hand before installing:
+#   sed -e "s|__USER__|$(whoami)|g" -e "s|__GROUP__|$(whoami)|g" \
+#       -e "s|__APP_DIR__|$(pwd)|g" install/choreboard-backend.service \
+#     | sudo tee /etc/systemd/system/choreboard-backend.service
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now choreboard-backend
+#
+# Logs:
+#   journalctl -u choreboard-backend -f
+# ─────────────────────────────────────────────────────────────────────────────
+
+[Unit]
+Description=Commission Backend API
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=__USER__
+Group=__GROUP__
+WorkingDirectory=__APP_DIR__/backend
+
+# Load environment from .env file
+EnvironmentFile=-__APP_DIR__/backend/.env
+
+# Start the server
+ExecStart=/usr/bin/node src/server.js
+
+# Restart on crash with a 5-second delay
+Restart=on-failure
+RestartSec=5s
+StartLimitIntervalSec=60s
+StartLimitBurst=5
+
+# Security hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=__APP_DIR__/backend/uploads
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=choreboard-backend
+
+[Install]
+WantedBy=multi-user.target

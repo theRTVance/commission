@@ -1,0 +1,71 @@
+# Dependencies
+node_modules/
+
+# Environment / secrets
+backend/.env
+backend/firebase-service-account.json
+
+# Build output
+frontend/dist/
+
+# Runtime data (not source — restore via DB + uploads)
+backend/uploads/images/
+/uploads/
+statements/
+archives/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Local Claude settings (may contain credentials in allowed commands)
+.claude/
+
+# TLS certs / private keys — never commit
+certs/
+
+# Receipt data — local only
+receipts/
+
+# Sudo credential (encrypted — never commit)
+SUDO.PASSWORD
+
+# DuckDNS credentials — per-install, never commit
+scripts/duckdns.env
+
+# Generated systemd units (real user/paths filled in by setup-wizard.js)
+install/generated/
+
+# Editor
+.DS_Store
+.vscode/
+*.swp
+cold_storage/
+
+# [Hyrum_claude BEGIN]
+backend/logs/
+backend/piper-models/
+backend/voice-clones/
+backend/uploads/
+# [Hyrum_claude END]
+.playwright-mcp/
+backend/submit-phrases/render-pools.log
+backend/submit-phrases/.render-state.json
+AGENT_NOTES.md
+todo_server.md
+todo_android.md
+done_servertasks.md
+done_androidtasks.md
+contracts.md
+audition/
+
+# Never publish (added 2026-12-05 release prep)
+google-services.json
+Screenshot*.png
+SUDO.PASSWORD
+contracts.md
+todo_android.md
+todo_server.md
+done_androidtasks.md
+done_servertasks.md
+ANDROID_HANDOFF.md

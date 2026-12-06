@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Blocks a commit if gitleaks finds a secret in the staged changes.
+# One-time setup: git config core.hooksPath .githooks
+#
+# This exists because a prior session committed a real DB password, DNS
+# token, and a deployment box's sudo password straight into this repo.
+# Don't remove this hook without a better replacement in place.
+
+set -euo pipefail
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "⚠️  gitleaks not installed — skipping secret scan (install it: https://github.com/gitleaks/gitleaks#installing)"
+  echo "    Not blocking this commit, but you're flying without a net until it's installed."
+  exit 0
+fi
+
+if ! gitleaks git --staged --no-banner; then
+  echo ""
+  echo "❌ Commit blocked — gitleaks found what looks like a secret in your staged changes."
+  echo "   If it's a false positive, review the finding above and either fix it or,"
+  echo "   as a last resort, commit with --no-verify (only if you're SURE)."
+  exit 1
+fi
