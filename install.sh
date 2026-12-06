@@ -34,7 +34,18 @@ while [ $# -gt 0 ]; do
     *) echo "Unknown option: $1"; exit 1 ;;
   esac
 done
-[ -n "$ANSWERS" ] && { set -a; . "$ANSWERS"; set +a; }
+# Read KEY=value lines (never sourced, so spaces and quotes in values are safe and nothing executes)
+if [ -n "$ANSWERS" ]; then
+  [ -f "$ANSWERS" ] || { echo "Answers file not found: $ANSWERS" >&2; exit 1; }
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line#"${line%%[![:space:]]*}"}"
+    case "$line" in ''|\#*) continue ;; esac
+    key="${line%%=*}"; val="${line#*=}"
+    [[ "$key" =~ ^[A-Z_][A-Z0-9_]*$ ]] || { echo "Bad answers line: $line" >&2; exit 1; }
+    val="${val%\"}"; val="${val#\"}"
+    export "$key=$val"
+  done < "$ANSWERS"
+fi
 INTERACTIVE=1; [ -n "$ANSWERS" ] && INTERACTIVE=0
 
 say()  { printf '\n==> %s\n' "$*"; }
