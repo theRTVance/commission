@@ -160,6 +160,10 @@ function attachChoreAudio(rows) {
 
 const { pickSubmitPhrase, touchSubmitPhrase } = require('../utils/submitPhrases');
 
+// Who reads a note aloud: with AI_REVIEW_CHARACTERS=off (the public build) it is always Grandpa.
+// Otherwise it alternates with Timber Lakes by note id + length (stable per note).
+const GRANDPA_ASSIGNS = process.env.AI_REVIEW_CHARACTERS === 'off' ? 'true' : 'c.id % 2 = 0';
+const TIMBER_READS_NOTE = process.env.AI_REVIEW_CHARACTERS === 'off' ? 'false' : '(cn.id + length(cn.note_text)) % 2 = 1';
 const router = express.Router();
 
 // ── Multi-day weekly prerequisite linking ────────────────────────────────
@@ -450,12 +454,12 @@ router.get('/', requireAuth, async (req, res) => {
               u.name AS assigned_user_name, u.avatar_color AS assigned_user_color,
               cb.name AS created_by_name, c.ai_assisted,
               -- AI-created chores are "assigned" by a character (Timber or Grandpa, stable per chore), never by the parent.
-              CASE WHEN c.ai_assisted THEN (CASE WHEN c.id % 2 = 0 THEN 'Grandpa Choragous' ELSE 'Timber Lakes' END) ELSE cb.name END AS assigner_name,
-              CASE WHEN c.ai_assisted THEN (CASE WHEN c.id % 2 = 0 THEN 'grandpa_choreous' ELSE 'timber_lakes' END) END AS assigner_character,
-              CASE WHEN c.ai_assisted THEN (CASE WHEN c.id % 2 = 0 THEN '/characters/grandpa.jpg' ELSE '/characters/timber-lakes.jpg' END) END AS assigner_image,
+              CASE WHEN c.ai_assisted THEN (CASE WHEN ${GRANDPA_ASSIGNS} THEN 'Grandpa Choragous' ELSE 'Timber Lakes' END) ELSE cb.name END AS assigner_name,
+              CASE WHEN c.ai_assisted THEN (CASE WHEN ${GRANDPA_ASSIGNS} THEN 'grandpa_choreous' ELSE 'timber_lakes' END) END AS assigner_character,
+              CASE WHEN c.ai_assisted THEN (CASE WHEN ${GRANDPA_ASSIGNS} THEN '/characters/grandpa.jpg' ELSE '/characters/timber-lakes.jpg' END) END AS assigner_image,
               COALESCE((SELECT json_agg(ci ORDER BY ci.sort_order ASC, ci.created_at ASC)
                           FROM chore_images ci WHERE ci.chore_id = c.id), '[]'::json) AS images,
-              COALESCE((SELECT json_agg(to_jsonb(cn) || jsonb_build_object('author_name', CASE WHEN cn.note_type = 'character_comment' THEN COALESCE((cn.note_text::jsonb)->>'name', 'Catcha') ELSE (SELECT name FROM users WHERE id = cn.user_id) END) || jsonb_build_object('read_by', CASE WHEN cn.note_type = 'character_comment' THEN NULL WHEN (cn.id + length(cn.note_text)) % 2 = 1 THEN jsonb_build_object('speaker','timber_lakes','name','Timber Lakes','image','/characters/timber-lakes.jpg') ELSE jsonb_build_object('speaker','grandpa_choreous','name','Grandpa Choragous','image','/characters/grandpa.jpg') END) ORDER BY cn.created_at)
+              COALESCE((SELECT json_agg(to_jsonb(cn) || jsonb_build_object('author_name', CASE WHEN cn.note_type = 'character_comment' THEN COALESCE((cn.note_text::jsonb)->>'name', 'Catcha') ELSE (SELECT name FROM users WHERE id = cn.user_id) END) || jsonb_build_object('read_by', CASE WHEN cn.note_type = 'character_comment' THEN NULL WHEN ${TIMBER_READS_NOTE} THEN jsonb_build_object('speaker','timber_lakes','name','Timber Lakes','image','/characters/timber-lakes.jpg') ELSE jsonb_build_object('speaker','grandpa_choreous','name','Grandpa Choragous','image','/characters/grandpa.jpg') END) ORDER BY cn.created_at)
                           FROM chore_notes cn WHERE cn.chore_id = c.id), '[]'::json) AS notes,
               -- ⚠️ Must JOIN chores and filter deleted_at. Counting the link table alone
               -- reported prereqs whose chore had been soft-deleted months earlier, so the
@@ -1318,12 +1322,12 @@ router.get('/:id', requireAuth, async (req, res) => {
               u.name AS assigned_user_name, u.avatar_color AS assigned_user_color,
               cb.name AS created_by_name, c.ai_assisted,
               -- AI-created chores are "assigned" by a character (Timber or Grandpa, stable per chore), never by the parent.
-              CASE WHEN c.ai_assisted THEN (CASE WHEN c.id % 2 = 0 THEN 'Grandpa Choragous' ELSE 'Timber Lakes' END) ELSE cb.name END AS assigner_name,
-              CASE WHEN c.ai_assisted THEN (CASE WHEN c.id % 2 = 0 THEN 'grandpa_choreous' ELSE 'timber_lakes' END) END AS assigner_character,
-              CASE WHEN c.ai_assisted THEN (CASE WHEN c.id % 2 = 0 THEN '/characters/grandpa.jpg' ELSE '/characters/timber-lakes.jpg' END) END AS assigner_image,
+              CASE WHEN c.ai_assisted THEN (CASE WHEN ${GRANDPA_ASSIGNS} THEN 'Grandpa Choragous' ELSE 'Timber Lakes' END) ELSE cb.name END AS assigner_name,
+              CASE WHEN c.ai_assisted THEN (CASE WHEN ${GRANDPA_ASSIGNS} THEN 'grandpa_choreous' ELSE 'timber_lakes' END) END AS assigner_character,
+              CASE WHEN c.ai_assisted THEN (CASE WHEN ${GRANDPA_ASSIGNS} THEN '/characters/grandpa.jpg' ELSE '/characters/timber-lakes.jpg' END) END AS assigner_image,
               COALESCE((SELECT json_agg(ci ORDER BY ci.sort_order ASC, ci.created_at ASC)
                           FROM chore_images ci WHERE ci.chore_id = c.id), '[]'::json) AS images,
-              COALESCE((SELECT json_agg(to_jsonb(cn) || jsonb_build_object('author_name', CASE WHEN cn.note_type = 'character_comment' THEN COALESCE((cn.note_text::jsonb)->>'name', 'Catcha') ELSE (SELECT name FROM users WHERE id = cn.user_id) END) || jsonb_build_object('read_by', CASE WHEN cn.note_type = 'character_comment' THEN NULL WHEN (cn.id + length(cn.note_text)) % 2 = 1 THEN jsonb_build_object('speaker','timber_lakes','name','Timber Lakes','image','/characters/timber-lakes.jpg') ELSE jsonb_build_object('speaker','grandpa_choreous','name','Grandpa Choragous','image','/characters/grandpa.jpg') END) ORDER BY cn.created_at)
+              COALESCE((SELECT json_agg(to_jsonb(cn) || jsonb_build_object('author_name', CASE WHEN cn.note_type = 'character_comment' THEN COALESCE((cn.note_text::jsonb)->>'name', 'Catcha') ELSE (SELECT name FROM users WHERE id = cn.user_id) END) || jsonb_build_object('read_by', CASE WHEN cn.note_type = 'character_comment' THEN NULL WHEN ${TIMBER_READS_NOTE} THEN jsonb_build_object('speaker','timber_lakes','name','Timber Lakes','image','/characters/timber-lakes.jpg') ELSE jsonb_build_object('speaker','grandpa_choreous','name','Grandpa Choragous','image','/characters/grandpa.jpg') END) ORDER BY cn.created_at)
                           FROM chore_notes cn WHERE cn.chore_id = c.id), '[]'::json) AS notes,
               COALESCE((SELECT json_agg(al ORDER BY al.created_at)
                           FROM audit_log al WHERE al.chore_id = c.id), '[]'::json) AS history

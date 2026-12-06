@@ -155,7 +155,11 @@ async function complete(featureKey, { content, maxTokens = 512, model, effort = 
     // If the configured provider errors (outage, credit, rate limit, bad model), retry
     // once on the other provider when it has a key. AI_FALLBACK=off disables this.
     if (process.env.AI_FALLBACK === 'off') throw primaryErr;
-    const other = cfg.provider === 'anthropic' ? 'openrouter' : (cfg.provider === 'openai_compat' && process.env.OPENROUTER_API_KEY ? 'openrouter' : (cfg.provider === 'openrouter' ? 'anthropic' : 'anthropic'));
+    // Free-tier OpenRouter-only installs have no Anthropic key: retry on OpenRouter with <feature>_FALLBACK_MODEL
+    // (a second free model) because free models are often rate-limited upstream. Never fall back to a PAID model silently.
+    const orOnly = cfg.provider === 'openrouter' && !process.env.ANTHROPIC_API_KEY;
+    if (orOnly && !process.env[`${featureKey}_FALLBACK_MODEL`]) throw primaryErr;
+    const other = cfg.provider === 'anthropic' ? 'openrouter' : (cfg.provider === 'openai_compat' && process.env.OPENROUTER_API_KEY ? 'openrouter' : (cfg.provider === 'openrouter' ? (orOnly ? 'openrouter' : 'anthropic') : 'anthropic'));
     const otherKey = other === 'openrouter' ? process.env.OPENROUTER_API_KEY : process.env.ANTHROPIC_API_KEY;
     if (!otherKey) throw primaryErr;
     // A DIFFERENT vendor makes a real fallback: bulk detect falls back to Qwen (tested 2026-11-15), the rest to Haiku.

@@ -13,13 +13,14 @@
 #    APP_DOMAIN       hostname people will use, no https://   (default: localhost)
 #    APP_PORT         backend port                             (default: 3001)
 #    ADMIN_NAME       first admin's name                       (default: Admin)
-#    ADMIN_PIN        first admin's PIN, 4+ digits             (default: random, printed once)
+#    ADMIN_PIN        first admin's PIN, exactly 4 digits      (default: random, printed once)
 #    AI_MODE          openrouter | selfhost | anthropic | none (default: none)
 #    OPENROUTER_API_KEY / ANTHROPIC_API_KEY
 #    SELFHOST_BASE_URL  OpenAI-compatible URL for photo detection, e.g. http://localhost:11434/v1
 #    SELFHOST_MODEL     vision model name on that server
 #    VOICE_MODE       openrouter | selfhost | off              (default: off, or openrouter when AI_MODE=openrouter)
 #    VOICE_BASE_URL / VOICE_MODEL / VOICE_API_KEY   for VOICE_MODE=selfhost
+#    HTTPS_MODE       selfsigned | none   (default: selfsigned unless APP_DOMAIN is localhost)
 # =============================================================================
 set -euo pipefail
 
@@ -94,10 +95,22 @@ ask APP_PORT   "Backend port" "3001"
 ask ADMIN_NAME "First admin's name" "Admin"
 ADMIN_PIN_GENERATED=0
 if [ -z "${ADMIN_PIN:-}" ]; then
-  if [ "$INTERACTIVE" = 1 ]; then ask_secret ADMIN_PIN "Admin PIN (4+ digits, blank = random)"; fi
-  if [ -z "${ADMIN_PIN:-}" ]; then ADMIN_PIN="$(( (RANDOM % 9000) + 1000 ))$(( RANDOM % 90 + 10 ))"; ADMIN_PIN_GENERATED=1; fi
+  if [ "$INTERACTIVE" = 1 ]; then ask_secret ADMIN_PIN "Admin PIN (exactly 4 digits, blank = random)"; fi
+  if [ -z "${ADMIN_PIN:-}" ]; then ADMIN_PIN="$(( (RANDOM % 9000) + 1000 ))"; ADMIN_PIN_GENERATED=1; fi
 fi
-[[ "$ADMIN_PIN" =~ ^[0-9]{4,}$ ]] || die "ADMIN_PIN must be 4 or more digits"
+[[ "$ADMIN_PIN" =~ ^[0-9]{4}$ ]] || die "ADMIN_PIN must be exactly 4 digits (the app's PIN pad takes 4)"
+
+if [ "$APP_DOMAIN" = localhost ]; then DEF_HTTPS=none; else DEF_HTTPS=selfsigned; fi
+if [ "$INTERACTIVE" = 1 ]; then cat <<'TXT'
+
+  HTTPS: phones need it for passkeys, the camera and "install to home screen".
+    selfsigned  The installer sets up nginx with its own certificate. Works at once on your home
+                network; each phone shows a one-time "not private" warning you accept.
+    none        You bring your own HTTPS (Tailscale, Caddy, your own nginx) — see INSTALL.md.
+TXT
+fi
+ask HTTPS_MODE "HTTPS: selfsigned / none" "$DEF_HTTPS"
+case "$HTTPS_MODE" in selfsigned|none) ;; *) die "HTTPS_MODE must be selfsigned or none" ;; esac
 
 ask AI_MODE "AI: openrouter / selfhost / anthropic / none" "none"
 case "$AI_MODE" in openrouter|selfhost|anthropic|none) ;; *) die "AI_MODE must be openrouter, selfhost, anthropic or none" ;; esac
@@ -162,6 +175,8 @@ NEED=()
 command -v psql >/dev/null || NEED+=(postgresql postgresql-client)
 command -v curl >/dev/null || NEED+=(curl)
 command -v openssl >/dev/null || NEED+=(openssl)
+[ "$HTTPS_MODE" = selfsigned ] && { command -v nginx >/dev/null || NEED+=(nginx); }
+command -v ffmpeg >/dev/null || NEED+=(ffmpeg)   # voice clips are converted with ffmpeg
 if [ ${#NEED[@]} -gt 0 ]; then
   say "Installing: ${NEED[*]}"
   $SUDO apt-get update -qq
@@ -217,9 +232,13 @@ for f in BULK_DETECT AI_REVIEW; do setenv "${f}_ENABLED" false; done
 case "$AI_MODE" in
   openrouter)
     setenv OPENROUTER_API_KEY "$OPENROUTER_API_KEY"
-    # Free vision-capable models (verified live 2026-12-05; list changes — re-check at openrouter.ai/models?q=free)
-    for f in BULK_DETECT AI_REVIEW; do setenv "${f}_ENABLED" true; setenv "${f}_PROVIDER" openrouter; setenv "${f}_MODEL" "google/gemma-4-31b-it:free"; done
-    setenv AI_FALLBACK off ;;
+    # Free vision models, verified live 2026-12-06 on a messy-room photo: Nemotron returned 6 chores with boxes
+    # in ~19 s; Gemma was often rate-limited upstream, so it is the fallback. Free lists change; see openrouter.ai/models.
+    for f in BULK_DETECT AI_REVIEW; do
+      setenv "${f}_ENABLED" true; setenv "${f}_PROVIDER" openrouter
+      setenv "${f}_MODEL" "nvidia/nemotron-3.5-super-vl:free"
+      setenv "${f}_FALLBACK_MODEL" "google/gemma-4-31b-it:free"
+    done ;;
   anthropic)
     setenv ANTHROPIC_API_KEY "$ANTHROPIC_API_KEY"
     for f in BULK_DETECT AI_REVIEW; do setenv "${f}_ENABLED" true; setenv "${f}_PROVIDER" anthropic; done ;;
@@ -271,6 +290,21 @@ else
   say "Starting the server (no systemd)"
   (cd "$ROOT/backend" && nohup node src/server.js >"${TMPDIR:-/tmp}/commission.log" 2>&1 &)
 fi
+if [ "$HTTPS_MODE" = selfsigned ]; then
+  say "Setting up HTTPS (nginx + self-signed certificate)"
+  CERT_DIR=/etc/ssl/commission; $SUDO mkdir -p "$CERT_DIR"
+  IPS=$(hostname -I 2>/dev/null | tr ' ' '\n' | grep -E '^[0-9.]+$' | sed 's/^/IP:/' | paste -sd, -)
+  SAN="DNS:$APP_DOMAIN,DNS:localhost${IPS:+,$IPS}"
+  $SUDO openssl req -x509 -nodes -newkey rsa:2048 -days 825 -keyout "$CERT_DIR/key.pem" -out "$CERT_DIR/cert.pem" \
+    -subj "/CN=$APP_DOMAIN" -addext "subjectAltName=$SAN" >/dev/null 2>&1
+  $SUDO chmod 600 "$CERT_DIR/key.pem"
+  sed -e "s|__DOMAIN__|$APP_DOMAIN|g" -e "s|__PORT__|$APP_PORT|g" -e "s|__CERT__|$CERT_DIR/cert.pem|" -e "s|__KEY__|$CERT_DIR/key.pem|" \
+    "$ROOT/install/nginx-simple.conf" | $SUDO tee /etc/nginx/sites-available/commission >/dev/null
+  $SUDO ln -sf /etc/nginx/sites-available/commission /etc/nginx/sites-enabled/commission
+  $SUDO rm -f /etc/nginx/sites-enabled/default
+  $SUDO nginx -t || die "nginx config test failed"
+  ($SUDO systemctl enable --now nginx >/dev/null 2>&1 && $SUDO systemctl reload nginx) 2>/dev/null || $SUDO nginx -s reload 2>/dev/null || $SUDO nginx
+fi
 say "Health check"
 ok=0
 for i in $(seq 1 30); do
@@ -279,11 +313,19 @@ for i in $(seq 1 30); do
 done
 [ "$ok" = 1 ] || die "Server did not come up (last HTTP $code). See: journalctl -u choreboard-backend -n 50"
 
+if [ "$HTTPS_MODE" = selfsigned ]; then
+  HOSTIP=$(hostname -I 2>/dev/null | awk '{print $1}')
+  URL="https://${HOSTIP:-$APP_DOMAIN}"
+  NOTE="  Open $URL on a phone or computer on this network. The browser warns the connection is not private
+  (our own certificate): choose Advanced → Continue, once per device."
+else
+  URL="http://localhost:$APP_PORT"
+  NOTE="  HTTPS is up to you (see INSTALL.md → HTTPS). Phones need it for passkeys and the camera."
+fi
 cat <<TXT
 
-  ✅ Commission is running at http://localhost:$APP_PORT
+  ✅ Commission is running — $URL
      Admin: $ADMIN_NAME   PIN: $([ "$ADMIN_PIN_GENERATED" = 1 ] && echo "$ADMIN_PIN  (generated — change it after logging in)" || echo "(the one you chose)")
 
-  Phones need HTTPS to log in with passkeys and install the app. Put a reverse proxy in front
-  (see INSTALL.md → HTTPS), then open https://$APP_DOMAIN.
+$NOTE
 TXT

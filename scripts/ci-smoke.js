@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // CI smoke test against a freshly installed server: health, login, create chore, submit, approve.
-// No AI keys needed. Uses the answers-file admin (name "CI Admin", PIN 482913) unless overridden.
+// No AI keys needed. Uses the answers-file admin (name "CI Admin", PIN 4829) unless overridden.
 const BASE = `http://127.0.0.1:${process.env.APP_PORT || 3001}/api`;
-const PIN = process.env.ADMIN_PIN || '482913';
+const PIN = process.env.ADMIN_PIN || '4829';
 let cookie = '';
 async function call(method, path, body, form) {
   const r = await fetch(BASE + path, { method,

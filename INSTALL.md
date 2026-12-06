@@ -16,7 +16,7 @@ database + migrations, secrets, web-app build, service, health check. It is safe
 Non-interactive (servers, CI): `bash install.sh --answers answers.env`. Keys are listed at the
 top of `install.sh`. Add `--no-systemd` inside containers.
 
-Needs: Ubuntu 22.04+/Debian 12+, 2 GB RAM (more only if you self-host AI), sudo access.
+Needs: Ubuntu 22.04+/Debian 12+ on a machine you can reach by IP, 2 GB RAM (more only if you self-host AI), sudo access.
 
 ## 2. Choosing AI (optional)
 
@@ -40,13 +40,19 @@ server): give the installer the base URL and model name. Photo detection needs a
 
 ## 3. HTTPS (needed for phones)
 
-Passkeys and "install to home screen" need HTTPS. Put nginx in front (see `install/nginx.conf`,
-replace `yourdomain.example.com`), with a certificate from Let's Encrypt or Tailscale
-(`scripts/setup-https.sh your-host.ts.net`). Set the hostname in `backend/.env` as `WEBAUTHN_RP_ID`.
+Passkeys, the camera and "install to home screen" need HTTPS. The installer asks:
+
+- **selfsigned** (default): installs nginx with its own certificate. Works immediately on your home
+  network. Each phone or computer shows a one-time "not private" warning: choose Advanced, then Continue.
+  The installer prints the address to open (`https://<this machine's IP>`).
+- **none**: you bring your own HTTPS (a Let's Encrypt certificate, Tailscale `scripts/setup-https.sh your-host.ts.net`,
+  Caddy, or your own nginx — `install/nginx.conf` is a full example). Point it at `http://127.0.0.1:3001`.
+
+For a real domain name, set it as `APP_DOMAIN` so passkeys bind to it.
 
 ## 4. First login
 
-Open the site, choose the admin, enter the PIN. Add family members in **Users**, then create chores.
+Open the site, choose the admin, enter the 4-digit PIN (the PIN pad takes exactly 4 digits). Add family members in **Users**, then create chores.
 
 ## Manual install (no script)
 
@@ -56,7 +62,7 @@ cd backend && npm install --omit=dev
 cp .env.example .env                         # fill DB_PASSWORD, WEBAUTHN_RP_ID; run: npm run gen-vapid
 SKIP_SCHEMA=1 CHOREBOARD_DB_PASSWORD=<same> bash ../scripts/setup-db.sh
 npm run migrate
-ADMIN_NAME=You ADMIN_PIN=123456 node ../scripts/seed-admin.js
+ADMIN_NAME=You ADMIN_PIN=1234 node ../scripts/seed-admin.js
 cd ../frontend && npm install && npm run build
 # service: see install/choreboard-backend.service (replace __USER__, __GROUP__, __APP_DIR__)
 ```

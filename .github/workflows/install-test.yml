@@ -14,7 +14,7 @@ jobs:
           APP_DOMAIN=localhost
           APP_PORT=3001
           ADMIN_NAME=CI Admin
-          ADMIN_PIN=482913
+          ADMIN_PIN=4829
           AI_MODE=none
           VOICE_MODE=off
           EOF
