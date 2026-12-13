@@ -51,9 +51,11 @@ app.use('/api/tts',            require('./routes/tts'));
 app.use('/api/sync',           require('./routes/sync'));
 app.use('/api/ha',             require('./routes/ha'));
 app.use('/api/launcher',       require('./routes/launcher'));
+app.use('/api/characters',     require('./routes/characters'));   // Character Studio (Settings -> Characters)
 
 // ── Serve uploaded audio files ───────────────────────────────────────────────
 app.use('/uploads/audio', express.static(path.join(__dirname, '../../uploads/audio')));
+app.use('/uploads/characters', express.static(path.join(__dirname, '../uploads/characters')));   // pictures uploaded in Character Studio
 
 // ── Serve frontend build in production ──────────────────────────────────────
 const frontendDist = path.join(__dirname, '../../frontend/dist');

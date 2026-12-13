@@ -69,3 +69,10 @@ todo_server.md
 done_androidtasks.md
 done_servertasks.md
 ANDROID_HANDOFF.md
+
+# Character Studio: this install's private values and fixtures (made by backend/scripts/*character*)
+backend/src/characters/install.json
+backend/src/tests/fixtures/characters/
+
+# runtime state: lists file names that contain family names
+backend/submit-phrases/.audio-verify-seen.json

@@ -23,11 +23,18 @@ const { preCacheTts } = require('./tts');
  */
 /** The character who reads this chore's announcement, or null for the default (Grandpa) voice. */
 function chorePersona(chore) {
-  if (chore && chore.ai_assisted && chore.id % 2 !== 0) {
-    const ch = require('../utils/characters');
-    if (ch.canSpeak('timber_lakes')) return 'timber_lakes';
+  if (!chore || !chore.ai_assisted) return null;
+  const ch = require('../utils/characters');
+  if (!registryOn()) {
+    if (chore.id % 2 !== 0 && ch.canSpeak('timber_lakes')) return 'timber_lakes';
+    return null;
   }
-  return null;
+  const A = require('../utils/choreAssigners');
+  const who = A.assignerFor(chore.id);
+  // the default announcer (Grandpa) is the normal path (null); anyone else must be able to speak
+  if (!who || (A.defaultAnnouncer() && who.id === A.defaultAnnouncer().id)) return null;
+  if (!require('../utils/characterAccess').isAllowed(who.id, chore.assigned_user_id)) return null;   // this child does not hear them: normal voice
+  return ch.canSpeak(who.id) ? who.id : null;
 }
 
 /** Render a chore's announcement audio NOW (at creation/edit): persona voice if it has one, else the normal path. */
@@ -58,23 +65,29 @@ async function maybeCatchaComment(chore, { force = false } = {}) {
       const { rows: u } = await db.query('SELECT catcha_comments FROM users WHERE id=$1', [chore.assigned_user_id]);
       if (u[0]?.catcha_comments) force = true;
     }
-    if (!force && chorePersona(chore) !== 'timber_lakes' && !require('../utils/aiReview').isFeedDogChore(chore.task_name)) return;
+    // The commenting character (Catcha) and whose chores he reacts to come from the registry (legacy: hardcoded).
+    const cm = registryOn() ? require('../utils/characterRegistry').withFunction('commenter')[0] : null;
+    if (registryOn() && !cm) return;
+    const cid = cm ? cm.id : 'catcha';
+    const reactsTo = cm ? cm.functions.commenter.comments_on_assigner : 'timber_lakes';
+    if (!force && chorePersona(chore) !== reactsTo && !require('../utils/aiReview').isFeedDogChore(chore.task_name)) return;
     const characters = require('../utils/characters');
-    if (!characters.canSpeak('catcha')) return;
+    if (!characters.canSpeak(cid) || !require('../utils/characterAccess').isAllowed(cid, chore.assigned_user_id)) return;
     const { rows } = await db.query(`SELECT 1 FROM chore_notes WHERE chore_id=$1 AND note_type='character_comment' LIMIT 1`, [chore.id]);
     if (rows.length) return;
-    const text = await require('../utils/aiReview').catchaChoreComment(
-      chore.task_name,
-      chorePersona(chore) === 'timber_lakes' ? 'his owner Timber'
-        : chore.ai_assisted ? 'old Grandpa Choragous (NOT his owner)' : 'a parent');
+    const A = registryOn() ? require('../utils/choreAssigners') : null;
+    const giver = chorePersona(chore) === reactsTo ? (cm ? cm.functions.commenter.default_giver : 'his owner Timber')
+      : chore.ai_assisted ? (A ? A.giverText(A.assignerFor(chore.id)) : 'old Grandpa Choragous (NOT his owner)') : 'a parent';
+    const ai = require('../utils/aiReview');
+    const text = cm ? await ai.characterChoreComment(cid, chore.task_name, giver) : await ai.catchaChoreComment(chore.task_name, giver);
     if (!text) return;
-    const audio_url = await characters.renderLine('catcha', text);
-    const c = characters.CHARACTER_LIST.catcha;
+    const audio_url = await characters.renderLine(cid, text);
+    const c = characters.CHARACTER_LIST[cid];
     await db.query(
       `INSERT INTO chore_notes (chore_id, user_id, note_text, note_type) VALUES ($1, $2, $3, 'character_comment')`,
       [chore.id, chore.created_by_user_id || chore.assigned_user_id, JSON.stringify({ speaker: c.id, name: c.name, image: c.image, text, audio_url })]
     );
-    await maybeAgnesReply(chore, c.name, text);
+    await maybeAgnesReply(chore, c.name, text);   // the closer (Agnes) answers last
   } catch (e) { console.error('[catcha comment]', e.message); }
 }
 
@@ -90,8 +103,11 @@ async function maybeAgnesReply(chore, otherName, otherText) {
     const text = await ai.composeAgnes({ others: [{ name: otherName, text: otherText }], verdict: null, reason: '', childName: u[0]?.name });
     if (!text) return;
     const characters = require('../utils/characters');
-    const audio_url = await characters.renderLine('agnes_chonk', text);
-    const a = characters.CHARACTER_LIST.agnes_chonk;
+    const closer = registryOn() ? require('../utils/characterRegistry').withFunction('closer')[0] : null;
+    const aid = closer ? closer.id : 'agnes_chonk';
+    if (!require('../utils/characterAccess').isAllowed(aid, chore.assigned_user_id)) return;
+    const audio_url = await characters.renderLine(aid, text);
+    const a = characters.CHARACTER_LIST[aid];
     await db.query(
       `INSERT INTO chore_notes (chore_id, user_id, note_text, note_type) VALUES ($1, $2, $3, 'character_comment')`,
       [chore.id, chore.created_by_user_id || chore.assigned_user_id, JSON.stringify({ speaker: a.id, name: a.name, image: a.image, text, audio_url })]
@@ -101,13 +117,12 @@ async function maybeAgnesReply(chore, otherName, otherText) {
 
 function choreAudioUrl(chore, text) {
   const { audioExists, audioUrl } = require('./tts');
-  if (text && chore.ai_assisted && chore.id % 2 !== 0) {
+  const persona = text ? chorePersona(chore) : null;   // who reads an AI-created chore (null = the normal voice)
+  if (persona) {
     const ch = require('../utils/characters');
-    if (ch.canSpeak('timber_lakes')) {
-      if (ch.lineExists('timber_lakes', text)) return ch.lineUrl('timber_lakes', text);
-      ch.renderLine('timber_lakes', text).catch(e => console.error('[tts persona]', e.message));
-      return null;
-    }
+    if (ch.lineExists(persona, text)) return ch.lineUrl(persona, text);
+    ch.renderLine(persona, text).catch(e => console.error('[tts persona]', e.message));
+    return null;
   }
   return text && audioExists(text) ? audioUrl(text) : null;
 }
@@ -164,6 +179,18 @@ const { pickSubmitPhrase, touchSubmitPhrase } = require('../utils/submitPhrases'
 // Otherwise it alternates with Timber Lakes by note id + length (stable per note).
 const GRANDPA_ASSIGNS = process.env.AI_REVIEW_CHARACTERS === 'off' ? 'true' : 'c.id % 2 = 0';
 const TIMBER_READS_NOTE = process.env.AI_REVIEW_CHARACTERS === 'off' ? 'false' : '(cn.id + length(cn.note_text)) % 2 = 1';
+// Since Character Studio the rotation comes from the characters' "announcer" job (utils/choreAssigners.js).
+// CHARACTER_REGISTRY=legacy keeps the old hardcoded Grandpa/Timber SQL.
+const registryOn = () => process.env.CHARACTER_REGISTRY !== 'legacy';
+/** SQL for the chore's assigner: { name, id, image } (use inside the chore SELECTs, chore alias c). */
+const ASSIGN = () => (registryOn() ? require('../utils/choreAssigners').sql.assigner('c.id') : {
+  name:  `CASE WHEN ${GRANDPA_ASSIGNS} THEN 'Grandpa Choragous' ELSE 'Timber Lakes' END`,
+  id:    `CASE WHEN ${GRANDPA_ASSIGNS} THEN 'grandpa_choreous' ELSE 'timber_lakes' END`,
+  image: `CASE WHEN ${GRANDPA_ASSIGNS} THEN '/characters/grandpa.jpg' ELSE '/characters/timber-lakes.jpg' END`,
+});
+/** SQL (jsonb object) for who reads a note aloud (note alias cn). */
+const NOTE_READER = () => (registryOn() ? require('../utils/choreAssigners').sql.reader('cn.id', 'length(cn.note_text)')
+  : `CASE WHEN ${TIMBER_READS_NOTE} THEN jsonb_build_object('speaker','timber_lakes','name','Timber Lakes','image','/characters/timber-lakes.jpg') ELSE jsonb_build_object('speaker','grandpa_choreous','name','Grandpa Choragous','image','/characters/grandpa.jpg') END`);
 const router = express.Router();
 
 // ── Multi-day weekly prerequisite linking ────────────────────────────────
@@ -454,12 +481,12 @@ router.get('/', requireAuth, async (req, res) => {
               u.name AS assigned_user_name, u.avatar_color AS assigned_user_color,
               cb.name AS created_by_name, c.ai_assisted,
               -- AI-created chores are "assigned" by a character (Timber or Grandpa, stable per chore), never by the parent.
-              CASE WHEN c.ai_assisted THEN (CASE WHEN ${GRANDPA_ASSIGNS} THEN 'Grandpa Choragous' ELSE 'Timber Lakes' END) ELSE cb.name END AS assigner_name,
-              CASE WHEN c.ai_assisted THEN (CASE WHEN ${GRANDPA_ASSIGNS} THEN 'grandpa_choreous' ELSE 'timber_lakes' END) END AS assigner_character,
-              CASE WHEN c.ai_assisted THEN (CASE WHEN ${GRANDPA_ASSIGNS} THEN '/characters/grandpa.jpg' ELSE '/characters/timber-lakes.jpg' END) END AS assigner_image,
+              CASE WHEN c.ai_assisted THEN (${ASSIGN().name}) ELSE cb.name END AS assigner_name,
+              CASE WHEN c.ai_assisted THEN (${ASSIGN().id}) END AS assigner_character,
+              CASE WHEN c.ai_assisted THEN (${ASSIGN().image}) END AS assigner_image,
               COALESCE((SELECT json_agg(ci ORDER BY ci.sort_order ASC, ci.created_at ASC)
                           FROM chore_images ci WHERE ci.chore_id = c.id), '[]'::json) AS images,
-              COALESCE((SELECT json_agg(to_jsonb(cn) || jsonb_build_object('author_name', CASE WHEN cn.note_type = 'character_comment' THEN COALESCE((cn.note_text::jsonb)->>'name', 'Catcha') ELSE (SELECT name FROM users WHERE id = cn.user_id) END) || jsonb_build_object('read_by', CASE WHEN cn.note_type = 'character_comment' THEN NULL WHEN ${TIMBER_READS_NOTE} THEN jsonb_build_object('speaker','timber_lakes','name','Timber Lakes','image','/characters/timber-lakes.jpg') ELSE jsonb_build_object('speaker','grandpa_choreous','name','Grandpa Choragous','image','/characters/grandpa.jpg') END) ORDER BY cn.created_at)
+              COALESCE((SELECT json_agg(to_jsonb(cn) || jsonb_build_object('author_name', CASE WHEN cn.note_type = 'character_comment' THEN COALESCE((cn.note_text::jsonb)->>'name', 'Catcha') ELSE (SELECT name FROM users WHERE id = cn.user_id) END) || jsonb_build_object('read_by', CASE WHEN cn.note_type = 'character_comment' THEN NULL ELSE ${NOTE_READER()} END) ORDER BY cn.created_at)
                           FROM chore_notes cn WHERE cn.chore_id = c.id), '[]'::json) AS notes,
               -- ⚠️ Must JOIN chores and filter deleted_at. Counting the link table alone
               -- reported prereqs whose chore had been soft-deleted months earlier, so the
@@ -493,6 +520,7 @@ router.get('/', requireAuth, async (req, res) => {
     // back to system TTS. No more hash-mismatch black-screens.
     attachChoreAudio(rows);
     attachDerived(rows);
+    require('../utils/characterAccess').applyToChores(rows);
 
     await require('../utils/catchaSubmit').applySubmitVoice(db, rows);
     applyNoteVoice(rows);
@@ -1322,12 +1350,12 @@ router.get('/:id', requireAuth, async (req, res) => {
               u.name AS assigned_user_name, u.avatar_color AS assigned_user_color,
               cb.name AS created_by_name, c.ai_assisted,
               -- AI-created chores are "assigned" by a character (Timber or Grandpa, stable per chore), never by the parent.
-              CASE WHEN c.ai_assisted THEN (CASE WHEN ${GRANDPA_ASSIGNS} THEN 'Grandpa Choragous' ELSE 'Timber Lakes' END) ELSE cb.name END AS assigner_name,
-              CASE WHEN c.ai_assisted THEN (CASE WHEN ${GRANDPA_ASSIGNS} THEN 'grandpa_choreous' ELSE 'timber_lakes' END) END AS assigner_character,
-              CASE WHEN c.ai_assisted THEN (CASE WHEN ${GRANDPA_ASSIGNS} THEN '/characters/grandpa.jpg' ELSE '/characters/timber-lakes.jpg' END) END AS assigner_image,
+              CASE WHEN c.ai_assisted THEN (${ASSIGN().name}) ELSE cb.name END AS assigner_name,
+              CASE WHEN c.ai_assisted THEN (${ASSIGN().id}) END AS assigner_character,
+              CASE WHEN c.ai_assisted THEN (${ASSIGN().image}) END AS assigner_image,
               COALESCE((SELECT json_agg(ci ORDER BY ci.sort_order ASC, ci.created_at ASC)
                           FROM chore_images ci WHERE ci.chore_id = c.id), '[]'::json) AS images,
-              COALESCE((SELECT json_agg(to_jsonb(cn) || jsonb_build_object('author_name', CASE WHEN cn.note_type = 'character_comment' THEN COALESCE((cn.note_text::jsonb)->>'name', 'Catcha') ELSE (SELECT name FROM users WHERE id = cn.user_id) END) || jsonb_build_object('read_by', CASE WHEN cn.note_type = 'character_comment' THEN NULL WHEN ${TIMBER_READS_NOTE} THEN jsonb_build_object('speaker','timber_lakes','name','Timber Lakes','image','/characters/timber-lakes.jpg') ELSE jsonb_build_object('speaker','grandpa_choreous','name','Grandpa Choragous','image','/characters/grandpa.jpg') END) ORDER BY cn.created_at)
+              COALESCE((SELECT json_agg(to_jsonb(cn) || jsonb_build_object('author_name', CASE WHEN cn.note_type = 'character_comment' THEN COALESCE((cn.note_text::jsonb)->>'name', 'Catcha') ELSE (SELECT name FROM users WHERE id = cn.user_id) END) || jsonb_build_object('read_by', CASE WHEN cn.note_type = 'character_comment' THEN NULL ELSE ${NOTE_READER()} END) ORDER BY cn.created_at)
                           FROM chore_notes cn WHERE cn.chore_id = c.id), '[]'::json) AS notes,
               COALESCE((SELECT json_agg(al ORDER BY al.created_at)
                           FROM audit_log al WHERE al.chore_id = c.id), '[]'::json) AS history
@@ -1419,6 +1447,7 @@ router.get('/:id', requireAuth, async (req, res) => {
     }
     await require('../utils/catchaSubmit').applySubmitVoice(db, [chore]);
     applyNoteVoice([chore]);
+    require('../utils/characterAccess').applyToChores([chore]);
 
     // Build canonical task_audio_url + task_audio_text so detail view stays in sync
     if (require('./tts').ttsAvailable()) {

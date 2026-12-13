@@ -1,3 +1,4 @@
+import CharacterStudio from '../components/characters/CharacterStudio';
 import React, { useState, useEffect, useCallback } from 'react';
 import { api, nextPayoutDate } from '../utils/api';
 import { useAuth } from '../hooks/useAuth.jsx';
@@ -689,6 +690,7 @@ export default function SettingsTab() {
 
       {/* ── AI Detection (admin/parent only) ─────────────────────────────── */}
       {user.role !== 'child' && <AiDetectionCard />}
+      {(user.role === 'admin' || user.role === 'parent') && <CharacterStudio user={user} />}
 
       {/* ── Predefined Chores Manager (parent/admin only) ─────────────────── */}
       {user.role !== 'child' && <CollapsiblePredefinedChores />}

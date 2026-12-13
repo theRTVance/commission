@@ -107,7 +107,7 @@
     { "method": "DELETE", "path": "/api/predefined/__PRED_ID__",                              "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Only parent+ delete predefined chore" },
 
     { "_group": "NOTIFICATIONS" },
-    { "method": "GET",    "path": "/api/sync/stamps",                                        "child": 200, "parent": 200, "admin": 200, "kiosk": 200,  "note": "All auth users poll change stamps; child sees only own entry" },
+    { "method": "GET",    "path": "/api/sync/stamps",                                         "child": 200, "parent": 200, "admin": 200, "kiosk": 200,  "note": "All auth users poll change stamps; child sees only own entry" },
     { "method": "GET",    "path": "/api/notifications/vapid-key",                             "child": 200, "parent": 200, "admin": 200, "kiosk": 200,  "note": "LAN or active passkey session required — v1.0.0 enforcement pending" },
     { "method": "GET",    "path": "/api/notifications/status",                                "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users check own push notification status" },
     { "method": "GET",    "path": "/api/notifications/summary",                               "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users get notification summary" },
@@ -115,8 +115,8 @@
     { "method": "POST",   "path": "/api/notifications/subscribe",                             "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users subscribe to push notifications" },
     { "method": "POST",   "path": "/api/notifications/test",                                  "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users send themselves a test push notification" },
     { "method": "POST",   "path": "/api/notifications/report-status",                         "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users report push delivery status back to server" },
-    { "method": "POST",   "path": "/api/notifications/fcm-token",                            "child": 400, "parent": 400, "admin": 400, "kiosk": 403,  "note": "Android app registers FCM token; 400 = empty body reached handler" },
-    { "method": "DELETE", "path": "/api/notifications/fcm-token",                            "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Android app removes its FCM token on logout" },
+    { "method": "POST",   "path": "/api/notifications/fcm-token",                             "child": 400, "parent": 400, "admin": 400, "kiosk": 403,  "note": "Android app registers FCM token; 400 = empty body reached handler" },
+    { "method": "DELETE", "path": "/api/notifications/fcm-token",                             "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Android app removes its FCM token on logout" },
     { "method": "DELETE", "path": "/api/notifications/unsubscribe",                           "child": 200, "parent": 200, "admin": 200, "kiosk": 403,  "note": "All auth users unsubscribe from push notifications" },
 
     { "_group": "ADMIN" },
@@ -133,7 +133,24 @@
     { "method": "POST",   "path": "/api/admin/set-time",                                      "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only admin sets server time override — dev mode (code currently requireParent — task open)" },
     { "method": "POST",   "path": "/api/admin/trigger-job",                                   "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only admin manually triggers background jobs — dev mode (code currently requireParent — task open)" },
     { "method": "GET",    "path": "/api/admin/voice-test/voices",                             "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Admin-only — was unauthenticated until 2026-07-11 audit fix" },
-    { "method": "POST",   "path": "/api/admin/voice-test",                                    "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Admin-only — was unauthenticated until 2026-07-11 audit fix" }
+    { "method": "POST",   "path": "/api/admin/voice-test",                                    "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Admin-only — was unauthenticated until 2026-07-11 audit fix" },
+
+    { "_group": "CHARACTER STUDIO (Settings -> Characters)" },
+    { "method": "GET",    "path": "/api/characters",                                          "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Parents see the character list (no prompts); admin sees everything" },
+    { "method": "GET",    "path": "/api/characters/access",                                   "child": 403, "parent": 200, "admin": 200, "kiosk": 403,  "note": "Who-hears-whom grid: parents can read it" },
+    { "method": "PUT",    "path": "/api/characters/access",                                   "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Only the admin changes who hears whom" },
+    { "method": "GET",    "path": "/api/characters/global",                                   "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Install-wide character settings (admin only)" },
+    { "method": "PUT",    "path": "/api/characters/global",                                   "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Install-wide character settings (admin only)" },
+    { "method": "GET",    "path": "/api/characters/catcha",                                   "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Full character settings incl. prompts are admin only" },
+    { "method": "POST",   "path": "/api/characters",                                          "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Create a character (admin only)" },
+    { "method": "PUT",    "path": "/api/characters/catcha",                                   "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Edit a character (admin only)" },
+    { "method": "DELETE", "path": "/api/characters/nobody",                                   "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Delete a custom character (admin only)" },
+    { "method": "POST",   "path": "/api/characters/nobody/voice",                             "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Upload a voice clip (admin only)" },
+    { "method": "POST",   "path": "/api/characters/nobody/image",                             "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Upload a picture (admin only)" },
+    { "method": "POST",   "path": "/api/characters/nobody/reset",                             "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Reset a built-in character to its default (admin only)" },
+    { "method": "POST",   "path": "/api/characters/nobody/revert",                            "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Go back to an earlier saved version (admin only)" },
+    { "method": "POST",   "path": "/api/characters/nobody/test",                              "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Run the 10-sample proof test (admin only)" },
+    { "method": "GET",    "path": "/api/characters/test/nojob",                               "child": 403, "parent": 403, "admin": 200, "kiosk": 403,  "note": "Read a proof-test run (admin only)" }
 
   ],
 

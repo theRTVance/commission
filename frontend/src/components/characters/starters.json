@@ -1,0 +1,12 @@
+{
+  "reviewer": { "block": "Describe this character here: who they are, how they talk and what they care about. They look at the photo result and tell the child, in one or two short kid-friendly sentences, whether the chore is done, partly done or not done. Warm and encouraging, never insulting.", "must_mention": "" },
+  "costar": { "block": "Describe this sidekick here. They add one short, funny, kid-friendly line after the others have checked the chore. They never give the verdict themselves.", "needs": [] },
+  "closer": {
+    "prompt": "Describe this character here. You write ONE short, funny, kid-friendly reaction for them. They speak last and react only to what the other characters said.",
+    "message": "{{system}}\n\nVerdict: {{verdict}}\nWhat the others said:\n{{convo}}\n\nReply with only the one line.",
+    "tries": 4, "tokens": 4000, "recent_lines": 6, "required_word": ""
+  },
+  "announcer": { "default": false, "assigns_ai_chores": false, "assign_order": 99, "reads_notes": false, "giver_text": "" },
+  "commenter": { "prompt": "Describe this character here. Write ONE short, kid-friendly comment they would make about a new chore called \"{{task}}\", given by {{giver}}. Reply with only the line.", "max_words": 25, "tokens": 2000, "default_giver": "a parent" },
+  "submit_lines": { "per_week": 5, "hand_key": "$root", "who": "Describe this character here: who they are and how they talk.", "forbid_words": [] }
+}

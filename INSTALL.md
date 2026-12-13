@@ -38,6 +38,27 @@ Self-hosting speaks the OpenAI protocol (Ollama, llama.cpp server, vLLM, any Ope
 server): give the installer the base URL and model name. Photo detection needs a vision model
 (7B+ recommended); accuracy is not validated by us.
 
+## API keys and settings
+
+All keys live in `backend/.env` on your server. That file is never committed. After changing it, run
+`sudo systemctl restart choreboard-backend`. Everything here is optional.
+
+| What you want | Settings in `backend/.env` | Where the key comes from |
+|---|---|---|
+| Voices and photo AI (recommended) | `OPENROUTER_API_KEY`, `VOICE_MODE=openrouter` | https://openrouter.ai/keys |
+| Photo AI from Anthropic | `ANTHROPIC_API_KEY`, `BULK_DETECT_PROVIDER=anthropic`, `AI_REVIEW_PROVIDER=anthropic` | https://console.anthropic.com |
+| Self-hosted photo AI | `OPENAI_COMPAT_BASE_URL` (and `OPENAI_COMPAT_API_KEY` if your server wants one) | your own server |
+| Self-hosted voice | `VOICE_MODE=openai_compat`, `TTS_BASE_URL`, `TTS_API_KEY`, `TTS_MODEL` | your own server |
+| Turn photo features on | `BULK_DETECT_ENABLED=true`, `AI_REVIEW_ENABLED=true` | |
+| Home Assistant | `HA_API_TOKEN`, `LAN_BASE_URL` | you make the token: `openssl rand -hex 32` |
+| Web push notifications | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | `cd backend && npm run gen-vapid` |
+| Email alerts | `EMAIL_USER`, `EMAIL_PASS` (and host/port) | your mail provider (Gmail: an App Password) |
+
+The built-in characters' cloned voices use OpenRouter.
+
+**Home Assistant:** full step-by-step setup is in [docs/home-assistant.md](docs/home-assistant.md). Home Assistant
+needs only `HA_API_TOKEN`; never give it your OpenRouter or Anthropic keys.
+
 ## 3. HTTPS (needed for phones)
 
 Passkeys, the camera and "install to home screen" need HTTPS. The installer asks:
@@ -73,3 +94,8 @@ cd ../frontend && npm install && npm run build
 - Health: `curl -i http://127.0.0.1:3001/api/auth/me` should answer `401`
 - Migrations: `cd backend && npm run migrate`
 - Web build fails with "crypto is not defined": Node is older than 20.
+
+## Adding your own characters (Settings → Characters)
+
+You can make your own voices with no programming: copy one, give it a picture and a short voice clip, write how it
+behaves, test it, then choose which children hear it. **Full guide: [docs/characters.md](docs/characters.md).**

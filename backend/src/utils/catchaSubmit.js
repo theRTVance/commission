@@ -30,7 +30,11 @@ function pools() {
   let g = {};
   try { g = loadGenerated(); } catch (e) { console.error('[submit-lines] generated file unreadable:', e.message); }
   const plus = (c, p) => [c, { ...p, shared: [...(p.shared || []), ...(g[c] || []).map(l => l.text)] }];
-  return [plus('catcha', d), plus('agnes_chonk', d.agnes || {})];
+  if (process.env.CHARACTER_REGISTRY === 'legacy') return [plus('catcha', d), plus('agnes_chonk', d.agnes || {})];
+  // Every character with the "submit lines" job: hand-approved lines from catcha-submit.json (hand_key '$root' = the
+  // top level, otherwise the named section), plus whatever the weekly job generated for it.
+  return require('./characterRegistry').withFunction('submit_lines')
+    .map(c => plus(c.id, c.functions.submit_lines.hand_key === '$root' ? d : (d[c.functions.submit_lines.hand_key] || {})));
 }
 const tag = (character, texts) => texts.map(text => ({ character, text }));
 function linesFor(name) {
@@ -47,8 +51,8 @@ function allFiles() { return allLines().map(l => path.basename(characters.lineUr
 const isCatchaOnly = (user) => user?.notification_settings?.submit_voice === 'catcha';
 const rendered = (l) => characters.lineExists(l.character, l.text);
 
-function pickLine(name, exists = rendered) {
-  const ok = linesFor(name).filter(exists);
+function pickLine(name, exists = rendered, allowed = null) {
+  const ok = linesFor(name).filter(l => !allowed || allowed.has(l.character)).filter(exists);
   return ok.length ? ok[Math.floor(Math.random() * ok.length)] : null;
 }
 
@@ -56,7 +60,7 @@ function pickLine(name, exists = rendered) {
 function applyTo(chores, names, exists = rendered) {
   for (const c of chores) {
     const name = names.get(c.assigned_user_id);
-    const line = name && pickLine(name, exists);
+    const line = name && pickLine(name, exists, process.env.CHARACTER_REGISTRY === 'legacy' ? null : require('./characterAccess').allowedFor(c.assigned_user_id));
     if (!line) continue;
     c.submit_phrase_text = line.text;
     c.submit_phrase_url = characters.lineUrl(line.character, line.text);

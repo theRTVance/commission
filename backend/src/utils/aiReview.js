@@ -16,6 +16,10 @@ const { preCacheTts, audioUrl } = require('../routes/tts');
 const { poolLine, pickPoolIdx, cleanSpeech } = require('./submitPhrases');
 const aiProvider = require('./aiProvider');
 const characters = require('./characters');
+const registry = require('./characterRegistry');
+const castPrompts = require('./castPrompts');
+// Character Studio (2026-12-12): prompts and rules come from character records. CHARACTER_REGISTRY=legacy runs the old code below.
+const useRegistry = () => process.env.CHARACTER_REGISTRY !== 'legacy';
 
 const MODEL = aiProvider.ANTHROPIC_DEFAULT_MODEL;   // claude-haiku-5-5 (AI_REVIEW_MODEL overrides, see aiProvider.js)
 let client;
@@ -217,7 +221,7 @@ Output ONLY JSON in this order: [{"speaker":"FIRST","text":"..."},{"speaker":"SE
 
 /** One LLM call -> [{speaker, text}] (display text, cleaned). Throws if unusable. */
 let _lastComposeRaw = '';
-async function composeOnce({ taskName, childName, verdict, reason, img2Only, img1Only, grandpaFirst }, opts = {}) {
+async function composeOnceLegacy({ taskName, childName, verdict, reason, img2Only, img1Only, grandpaFirst }, opts = {}) {
   const allowGoodEnough = opts.allowGoodEnough ?? (Math.random() < 0.2 && (verdict === 'done' || verdict === 'partial'));
   const allowManatee    = opts.allowManatee    ?? (Math.random() < 0.25);
   const sys = composeSystem({
@@ -253,6 +257,52 @@ Order: ${grandpaFirst ? 'grandpa, then timber' : 'timber, then grandpa'}, then c
   });
 }
 
+/**
+ * One LLM call -> [{speaker, text}] for whoever is in the cast (display text, cleaned). Throws if unusable.
+ * Registry version of composeOnceLegacy: the same prompt for Timber + Grandpa + Catcha, built from their records.
+ * args.allowed (Set of ids) limits who may speak; args.order (ids) sets the reviewers' order (else grandpaFirst).
+ */
+async function composeOnce(args, opts = {}) {
+  if (!useRegistry()) return composeOnceLegacy(args, opts);
+  const { taskName, childName, verdict, reason, img2Only, img1Only } = args;
+  const cast = castPrompts.resolveCast(args.allowed || null, args.include);
+  if (!cast.reviewers.length) throw new Error('compose: no reviewer in the cast');
+  const speaking = castPrompts.orderReviewers(cast.reviewers, { order: args.order, grandpaFirst: args.grandpaFirst });
+  const speakers = [...cast.reviewers, ...cast.costars];
+  const o = { ...opts, picks: opts.picks || { timber_lakes: { topic: opts.timberClaim, mood: opts.timberMood } } };
+  const { vars, flags } = castPrompts.chooseVars(speakers, o, verdict, childName);
+  const sys = castPrompts.buildReviewSystem(cast.reviewers, cast.costars, vars, speaking);
+  const facts = `Chore: ${taskName}${childName ? ` (child: ${childName})` : ''}.
+Verdict from the photo analysis: ${VERDICT_PLAIN[verdict] || verdict}.
+What the photo shows: ${reason || 'not available'}.${img2Only?.length ? `\nOnly in the after photo: ${JSON.stringify(img2Only)}.` : ''}${img1Only?.length ? `\nGone from the before photo: ${JSON.stringify(img1Only)}.` : ''}
+Order: ${[...speaking, ...cast.costars].map(c => c.key).join(', then ')}.`;
+  const raw = await callHaiku([{ type: 'text', text: sys + '\n\n' + facts }], 6000);
+  _lastComposeRaw = raw;
+  const m = raw.match(/\[[\s\S]*\]/);
+  if (!m) throw new Error('compose: no JSON array');
+  const arr = JSON.parse(m[0]);
+  const idMap = Object.fromEntries(speakers.map(c => [c.key, c.id]));
+  const lines = arr.map(x => ({ speaker: idMap[x.speaker] || x.speaker, text: x.text }))
+    .filter(x => characters.CHARACTER_LIST[x.speaker]);
+  const want = [...speaking, ...cast.costars].map(c => c.id);
+  // The model sometimes swaps the reviewers; accept any order, then put them in the requested one.
+  // The model sometimes emits one entry per SENTENCE: merge entries of the same speaker, in order.
+  const bySpeaker = {};
+  for (const l of lines) bySpeaker[l.speaker] = bySpeaker[l.speaker] ? { ...l, text: `${bySpeaker[l.speaker].text} ${l.text}` } : l;
+  if (want.some(id => !bySpeaker[id])) throw new Error('compose: missing a speaker');
+  const allow = {};
+  for (const c of speakers) for (const ra of c.rations || []) allow[castPrompts.camel(ra.name)] = !!flags[ra.name];
+  return want.map(id => bySpeaker[id]).map(l => {
+    const c = registry.get(l.speaker);
+    // e.g. Timber ALWAYS mentions Catcha (user rule). No canned sentence: fail so we retry, then fall back to the cache.
+    const must = c.functions.reviewer && c.functions.reviewer.must_mention;
+    if (must && !new RegExp(must.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(l.text)) throw new Error(`compose: ${c.short_name} left out ${must}`);
+    const text = characters.cleanLine(l.speaker, l.text, allow);
+    if (!text) throw new Error(`compose: unusable line from ${l.speaker}`);
+    return { speaker: l.speaker, text };
+  });
+}
+
 /** composeOnce with up to 3 tries: the model occasionally drops a speaker or leaves Catcha out of Timber's line. */
 async function composeScript(args, opts = {}) {
   let lastErr;
@@ -278,8 +328,12 @@ async function buildChatLog(lines) {
 // ── Agnes, Duchess of Chonk (2026-11-22) — rules: docs/character-rules.md ─────────────────────────────
 // She speaks LAST, after Catcha, and ONLY reacts to what the other characters said (never the chore itself).
 // Kill switch: AGNES_ENABLED=off in backend/.env. Any failure just leaves her out; the review still posts.
-function agnesEnabled() {
+function agnesEnabledLegacy() {
   return process.env.AGNES_ENABLED !== 'off' && characters.canSpeak('agnes_chonk');
+}
+function agnesEnabled() {
+  if (!useRegistry()) return agnesEnabledLegacy();
+  return process.env.AGNES_ENABLED !== 'off' && registry.withFunction('closer').some(c => characters.canSpeak(c.id));
 }
 // ⚠️ WHOLE words only. "Catcha" contains "cat": a substring match made her praise cats when Catcha merely
 // spoke (found in testing 2026-11-22). \bcat\b does not match "Catcha".
@@ -321,22 +375,22 @@ STYLE: 1 or 2 sentences, 30 words or fewer in total, first person, dry, haughty,
 const AGNES_HARSH_RE = /\b(dullards?|half-?wits?|dim-?wits?|buffoons?|buffoonery|troglodytes?|nincompoops?|ignoramus(?:es)?|simpletons?|vacuous|bovine|fatuous|benighted|philistines?|idiots?|fools?|stupid|dummy|moron(?:ic|s)?)\b/i;
 
 /** Her last few lines (comments + reviews), so the model can avoid repeating the same words/openings. */
-async function recentAgnesLines(n = 6) {
+async function recentAgnesLines(n = 6, speaker = 'agnes_chonk') {
   try {
     const { rows } = await db.query(
       `SELECT t FROM (
          SELECT note_text::jsonb->>'text' AS t, created_at FROM chore_notes
-          WHERE note_type='character_comment' AND note_text::jsonb->>'speaker'='agnes_chonk'
+          WHERE note_type='character_comment' AND note_text::jsonb->>'speaker'=$2
          UNION ALL
          SELECT l->>'text', n.created_at FROM chore_notes n, jsonb_array_elements(n.note_text::jsonb->'chat_log') l
-          WHERE n.note_type='ai_review' AND n.note_text LIKE '%agnes_chonk%' AND l->>'speaker'='agnes_chonk'
-       ) x WHERE t IS NOT NULL ORDER BY created_at DESC LIMIT $1`, [n]);
+          WHERE n.note_type='ai_review' AND n.note_text LIKE '%' || $2 || '%' AND l->>'speaker'=$2
+       ) x WHERE t IS NOT NULL ORDER BY created_at DESC LIMIT $1`, [n, speaker]);
     return rows.map(r => r.t);
   } catch { return []; }
 }
 
 /** One LLM call -> Agnes's display line, or null (caller leaves her out). others = [{name, text}] in speaking order. */
-async function composeAgnes({ others, verdict, reason, childName }) {
+async function composeAgnesLegacy({ others, verdict, reason, childName }) {
   const catMode = mentionsCat(reason, ...others.map(o => o.text));
   const convo = others.map(o => `${o.name}: ${o.text}`).join('\n');
   const recent = await recentAgnesLines();
@@ -356,8 +410,42 @@ async function composeAgnes({ others, verdict, reason, childName }) {
   return fallback;
 }
 
+/**
+ * One LLM call for a "closer" character (Agnes): her line, or null. Registry version of composeAgnesLegacy.
+ * others = [{name, text}] in speaking order.
+ */
+async function composeCloser(closer, { others, verdict, reason, childName }) {
+  const cl = closer.functions.closer;
+  const flags = castPrompts.triggerFlags(closer, [reason, ...others.map(o => o.text)]);
+  const convo = others.map(o => `${o.name}: ${o.text}`).join('\n');
+  const recent = await recentAgnesLines(cl.recent_lines || 6, closer.id);
+  const soft = [closer.rules.legacy_soft_reject_pattern, (closer.rules.soft_reject_words || []).length ? `\\b(${closer.rules.soft_reject_words.join('|')})\\b` : null].filter(Boolean);
+  const softRe = soft.length ? new RegExp(soft.join('|'), 'i') : null;
+  const requiredRe = cl.required_word ? new RegExp(`\\b${cl.required_word}\\b`, 'i') : null;
+  let fallback = null;
+  for (let attempt = 0; attempt < (cl.tries || 4); attempt++) {
+    try {
+      const system = castPrompts.buildCloserSystem(closer, flags, childName);
+      const raw = await callHaiku([{ type: 'text', text: castPrompts.buildCloserMessage(closer, { system, childName, verdict, convo, recent }) }], cl.tokens || 4000);
+      const t = characters.cleanLine(closer.id,
+        String(raw).split('\n').filter(Boolean)[0].replace(/^["']|["']$/g, '').replace(new RegExp(`^${closer.short_name}:\\s*`, 'i'), ''));
+      if (t && softRe && softRe.test(t)) { console.error(`[${closer.short_name}] harsh word, regenerating:`, t.slice(0, 80)); continue; }
+      if (t && (!requiredRe || requiredRe.test(t))) return t;
+      if (t && !fallback) fallback = t;   // clean but missing the required word: usable if nothing better turns up
+      console.error(`[${closer.short_name}] no "${cl.required_word}", retrying:`, String(raw).slice(0, 120));
+    } catch (e) { console.error(`[${closer.short_name}] compose failed:`, e.message); }
+  }
+  return fallback;
+}
+/** The first closer's line (kept under Agnes's name: chores.js calls it for AI-created chores). */
+async function composeAgnes(args) {
+  if (!useRegistry()) return composeAgnesLegacy(args);
+  const closer = registry.withFunction('closer')[0];
+  return closer ? composeCloser(closer, args) : null;
+}
+
 /** Add Agnes's card after the others. Never throws: on any problem the chat_log simply has no Agnes. */
-async function appendAgnes(chat_log, { verdict, reason, childName }) {
+async function appendAgnesLegacy(chat_log, { verdict, reason, childName }) {
   if (!agnesEnabled()) return chat_log;
   try {
     const text = await composeAgnes({ others: chat_log.map(l => ({ name: l.name, text: l.text })), verdict, reason, childName });
@@ -367,9 +455,42 @@ async function appendAgnes(chat_log, { verdict, reason, childName }) {
   } catch (e) { console.error('[agnes] skipped:', e.message); return chat_log; }
 }
 
-function multiEnabled() {
+/** Closers speak after everyone else, in order, each hearing what came before. Never throws. */
+async function appendAgnes(chat_log, { verdict, reason, childName, allowed = null }) {
+  if (!useRegistry()) return appendAgnesLegacy(chat_log, { verdict, reason, childName });
+  if (!agnesEnabled()) return chat_log;
+  let out = chat_log;
+  for (const closer of registry.withFunction('closer')) {
+    if ((allowed && !allowed.has(closer.id)) || !characters.canSpeak(closer.id)) continue;
+    try {
+      const text = await composeCloser(closer, { others: out.map(l => ({ name: l.name, text: l.text })), verdict, reason, childName });
+      if (!text) continue;
+      const [card] = await buildChatLog([{ speaker: closer.id, text }]);
+      out = [...out, card];
+    } catch (e) { console.error(`[${closer.short_name}] skipped:`, e.message); }
+  }
+  return out;
+}
+
+/** Who can actually be heard: switched on, voice ready, and (if given) allowed for this child. A character with no voice sits out. */
+function speakable(allowed = null) {
+  return new Set(registry.list().map(c => c.id).filter(id => characters.canSpeak(id) && (!allowed || allowed.has(id))));
+}
+/** The cast to use when the backup voice is switched off for this child; null when the normal backup is fine. */
+function soloCast(allowed, fallbackId) {
+  if (!allowed || allowed.has(fallbackId)) return null;
+  return new Set(castPrompts.resolveCast(allowed).reviewers.map(c => c.id));
+}
+function multiEnabledLegacy() {
   if (process.env.AI_REVIEW_CHARACTERS === 'off') return false;
   return ['timber_lakes', 'grandpa_choreous', 'catcha'].every(id => characters.canSpeak(id));
+}
+/** True when the cast (reviewers + co-stars, optionally limited to `allowed` ids) can all speak. */
+function multiEnabled(allowed = null) {
+  if (!useRegistry()) return multiEnabledLegacy();
+  if (process.env.AI_REVIEW_CHARACTERS === 'off') return false;
+  const { reviewers, costars } = castPrompts.resolveCast(allowed);
+  return reviewers.length > 0 && [...reviewers, ...costars].every(c => characters.canSpeak(c.id));
 }
 
 /**
@@ -393,7 +514,7 @@ async function catchaFeedDogComment(taskName) {
   return null;   // generation failed: say nothing rather than a canned line
 }
 
-async function catchaChoreComment(taskName, giver = 'his owner Timber') {
+async function catchaChoreCommentLegacy(taskName, giver = 'his owner Timber') {
   if (isFeedDogChore(taskName)) return catchaFeedDogComment(taskName);
   try {
     const angle = pick(CATCHA_CHORE_ANGLES);
@@ -405,6 +526,25 @@ async function catchaChoreComment(taskName, giver = 'his owner Timber') {
   return null;   // generation failed: say nothing rather than a canned line
 }
 
+/** A character's spoken reaction to a chore (Catcha's, today). null when the model fails: say nothing rather than a canned line. */
+async function characterChoreComment(characterId, taskName, giver) {
+  const c = castPrompts.commenterFor(characterId);
+  if (!c) return null;
+  const cm = c.functions.commenter;
+  const special = castPrompts.isSpecialChore(c, taskName);
+  try {
+    const raw = await callHaiku([{ type: 'text', text: castPrompts.buildCommentPrompt(c, taskName, giver) }], cm.tokens || 3000);
+    const one = special ? raw.replace(/\s*\n+\s*/g, ' ').replace(/^["']|["']$/g, '') : raw.split('\n')[0].replace(/^["']|["']$/g, '');
+    const t = characters.cleanLine(characterId, one);
+    if (t && t.split(/\s+/).length <= (special ? cm.special_max_words : cm.max_words)) return t;
+  } catch (e) { console.error(`[aiReview] ${characterId} chore comment failed:`, e.message); }
+  return null;
+}
+async function catchaChoreComment(taskName, giver = 'his owner Timber') {
+  if (!useRegistry()) return catchaChoreCommentLegacy(taskName, giver);
+  return characterChoreComment('catcha', taskName, giver);
+}
+
 // ── Main review function ──────────────────────────────────────────────────────
 
 /**
@@ -414,6 +554,13 @@ async function catchaChoreComment(taskName, giver = 'his owner Timber') {
  * @param {number} choreId
  * @param {string} characterId  — optional; random if omitted
  */
+/** Random speaking order for the reviewers. Legacy mode only reads grandpaFirst; one coin flip either way. */
+function reviewOrder(allowed = null) {
+  if (!useRegistry()) return { grandpaFirst: Math.random() < 0.5 };
+  const order = castPrompts.randomOrder(castPrompts.resolveCast(allowed).reviewers).map(c => c.id);
+  return { order, grandpaFirst: order[0] === 'grandpa_choreous' };
+}
+
 async function runAiReview(choreId, characterId) {
   if (!providerConfigured()) return; // feature disabled or no API key configured
 
@@ -476,33 +623,46 @@ async function runAiReview(choreId, characterId) {
     }
 
     // ── New path: Timber + Grandpa review, Catcha last (falls back below on failure) ──
-    if (multiEnabled()) {
+    // Who this child hears (Settings -> Characters -> who hears whom); null = everyone.
+    const allowed = useRegistry() ? require('./characterAccess').allowedFor(chore.assigned_user_id) : null;
+    const postCast = async (castSet) => {
+      const { rows: [u] } = await db.query('SELECT name FROM users WHERE id=$1', [chore.assigned_user_id]);
+      const lines = await composeScript({
+        taskName: chore.task_name, childName: u?.name, verdict: verdict.verdict, reason: verdict.reason,
+        img2Only: verdict.img2_only, img1Only: verdict.img1_only, allowed: castSet, ...reviewOrder(castSet),
+      });
+      let chat_log = await buildChatLog(lines);
+      chat_log = await appendAgnes(chat_log, { verdict: verdict.verdict, reason: verdict.reason, childName: u?.name, allowed });
+      const noteData = {
+        character_id: chat_log[0].speaker, character_name: chat_log[0].name, character_image: chat_log[0].image,
+        verdict: verdict.verdict, confidence: verdict.confidence, reason: verdict.reason,
+        img2_colors: verdict.img2_colors, img2_only: verdict.img2_only, img1_only: verdict.img1_only,
+        speech: chat_log.map(l => l.text).join(' '),
+        chat_log,
+        // Old clients: keep the flat playlist, now with name/image too.
+        audio_playlist: chat_log.map(l => ({ text: l.text, url: l.audio_url, speaker: l.speaker, name: l.name, image: l.image })),
+        audio_url: chat_log[0].audio_url,
+      };
+      await db.query(
+        `INSERT INTO chore_notes (chore_id, user_id, note_text, note_type) VALUES ($1, 1, $2, 'ai_review')`,
+        [choreId, JSON.stringify(noteData)]);
+      console.log(`[aiReview] ${choreId} "${chore.task_name}" → ${verdict.verdict} @ ${verdict.confidence}% (chat_log: ${chat_log.map(l => l.speaker).join(', ')})`);
+    };
+    const cast = useRegistry() ? speakable(allowed) : null;
+    if (multiEnabled(cast)) {
+      try { await postCast(cast); return; }
+      catch (e) { console.error(`[aiReview] multi-character path failed for chore ${choreId}:`, e.message); }
+    }
+    // The backup below speaks in one fixed voice. A child who has that voice switched off gets the allowed
+    // reviewers on their own instead (no co-stars), or no spoken review: verdicts are advisory only.
+    const solo = soloCast(allowed, character.id);
+    if (solo) {
       try {
-        const { rows: [u] } = await db.query('SELECT name FROM users WHERE id=$1', [chore.assigned_user_id]);
-        const lines = await composeScript({
-          taskName: chore.task_name, childName: u?.name, verdict: verdict.verdict, reason: verdict.reason,
-          img2Only: verdict.img2_only, img1Only: verdict.img1_only, grandpaFirst: Math.random() < 0.5,
-        });
-        let chat_log = await buildChatLog(lines);
-        chat_log = await appendAgnes(chat_log, { verdict: verdict.verdict, reason: verdict.reason, childName: u?.name });
-        const noteData = {
-          character_id: chat_log[0].speaker, character_name: chat_log[0].name, character_image: chat_log[0].image,
-          verdict: verdict.verdict, confidence: verdict.confidence, reason: verdict.reason,
-          img2_colors: verdict.img2_colors, img2_only: verdict.img2_only, img1_only: verdict.img1_only,
-          speech: chat_log.map(l => l.text).join(' '),
-          chat_log,
-          // Old clients: keep the flat playlist, now with name/image too.
-          audio_playlist: chat_log.map(l => ({ text: l.text, url: l.audio_url, speaker: l.speaker, name: l.name, image: l.image })),
-          audio_url: chat_log[0].audio_url,
-        };
-        await db.query(
-          `INSERT INTO chore_notes (chore_id, user_id, note_text, note_type) VALUES ($1, 1, $2, 'ai_review')`,
-          [choreId, JSON.stringify(noteData)]);
-        console.log(`[aiReview] ${choreId} "${chore.task_name}" → ${verdict.verdict} @ ${verdict.confidence}% (chat_log: ${chat_log.map(l => l.speaker).join(', ')})`);
-        return;
-      } catch (e) {
-        console.error(`[aiReview] multi-character path failed for chore ${choreId}, using Grandpa only:`, e.message);
-      }
+        const soloVoices = speakable(solo);
+        if (multiEnabled(soloVoices)) await postCast(soloVoices);
+        else console.log(`[aiReview] ${choreId}: no allowed voice available, no review posted`);
+      } catch (e) { console.error(`[aiReview] ${choreId}: no review posted:`, e.message); }
+      return;
     }
 
     // ── Pass 2: character response ────────────────────────────────────────────
@@ -587,4 +747,8 @@ async function runAiReview(choreId, characterId) {
   }
 }
 
-module.exports = { appendAgnes, composeAgnes, mentionsCat, agnesEnabled, runAiReview, pickCharacter, CHARACTERS, composeScript, buildChatLog, multiEnabled, catchaPoolLine, catchaChoreComment, isFeedDogChore };
+// Read by backend/scripts/build-character-seeds.js (one-off: turns this code's prompts into seed JSON) and the
+// parity tests. Nothing in the app reads this.
+const _internals = { GRANDPA, composeSystem, agnesSystem, CATCHA_SUBJECTS, TIMBER_CLAIMS, AGNES_TEASE_WORDS, AGNES_TEASE_NOUNS, CATCHA_CHORE_ANGLES, AGNES_HARSH_RE, VERDICT_PLAIN, CAT_WORD_RE };
+
+module.exports = { _internals, speakable, multiEnabled, soloCast, composeCloser, characterChoreComment, appendAgnes, composeAgnes, mentionsCat, agnesEnabled, runAiReview, pickCharacter, CHARACTERS, composeScript, buildChatLog, multiEnabled, catchaPoolLine, catchaChoreComment, isFeedDogChore };

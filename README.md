@@ -33,6 +33,8 @@ A self-hosted family chore and allowance tracker, built with accessibility in mi
 - **AI completion review** — automated judge reviews submitted photos and gives feedback
 - Backed by Anthropic or OpenRouter.ai, your choice, your API key
 - **Voice** — OpenRouter (usually free) or any self-hosted OpenAI-compatible speech server
+- **Character creator** — make your own review voices in Settings → Characters and choose which child hears whom ([guide](docs/characters.md))
+- **Home Assistant** — read-only summary and chore audio for your dashboard and speakers ([setup](docs/home-assistant.md)); keys are listed in [INSTALL.md](INSTALL.md#api-keys-and-settings)
 
 ### Authentication & access control
 - PIN login with account lockout

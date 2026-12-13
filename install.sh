@@ -260,11 +260,10 @@ for pick in ('fish-audio/s2.1-pro-free:free','fish-audio/s3-pro:free'):
 " 2>/dev/null || true)
     [ -n "$TTSM" ] && setenv OPENROUTER_TTS_MODEL "$TTSM" ;;
   selfhost)
+    setenv VOICE_MODE openai_compat   # the name the server code uses
     setenv TTS_BASE_URL "$VOICE_BASE_URL"; setenv TTS_MODEL "${VOICE_MODEL:-tts-1}"
     [ -n "${VOICE_API_KEY:-}" ] && setenv TTS_API_KEY "$VOICE_API_KEY" ;;
 esac
-setenv AI_REVIEW_CHARACTERS off
-setenv AGNES_ENABLED off
 
 # ── 5. Database ───────────────────────────────────────────────────────────────
 say "Setting up the database"

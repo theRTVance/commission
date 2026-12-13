@@ -924,9 +924,22 @@ const CLONE_SOURCES = {
   agnes:   { src: 'agnes_chonk.wav',      txt: 'agnes_chonk.txt' },   // 2026-11-22: ElevenLabs-made reference (user-tweaked)
 };
 const _cloneRefs = {};
+/** Which files make up a voice: from the character that uses it (Character Studio), else the old table. */
+function cloneDef(name) {
+  if (process.env.CHARACTER_REGISTRY !== 'legacy') {
+    const c = require('../utils/characterRegistry').list({ all: true }).find(x => x.voice && x.voice.clone === name);
+    if (c && c.voice.file) return { src: c.voice.file, txt: c.voice.transcript || null };
+  }
+  return CLONE_SOURCES[name];
+}
+/** Forget the converted reference for a voice (call after its clip is replaced). */
+function clearCloneCache(name) {
+  delete _cloneRefs[name];
+  try { fs.unlinkSync(path.join(__dirname, '../../voice-clones', '.cache', `${name}_ref.mp3`)); } catch {}
+}
 function cloneRefsFor(name = 'grandpa') {
   if (_cloneRefs[name]) return _cloneRefs[name];
-  const def = CLONE_SOURCES[name];
+  const def = cloneDef(name);
   if (!def) throw new Error(`Unknown voice clone "${name}"`);
   const dir = path.join(__dirname, '../../voice-clones');
   const src = path.join(dir, def.src);
@@ -938,12 +951,12 @@ function cloneRefsFor(name = 'grandpa') {
       ['-y', '-loglevel', 'error', '-i', src, '-ac', '1', '-ar', '24000', '-b:a', '96k', mp3]);
   }
   const refs = [{ type: 'input_audio', input_audio: { data: 'data:audio/mpeg;base64,' + fs.readFileSync(mp3).toString('base64') } }];
-  const txt = path.join(dir, def.txt);
-  if (fs.existsSync(txt)) refs.push({ type: 'text', text: fs.readFileSync(txt, 'utf8').trim() });
+  const txt = def.txt ? path.join(dir, def.txt) : null;
+  if (txt && fs.existsSync(txt)) refs.push({ type: 'text', text: fs.readFileSync(txt, 'utf8').trim() });
   return (_cloneRefs[name] = refs);
 }
 function orCloneAvailable(name) {
-  const def = CLONE_SOURCES[name];
+  const def = cloneDef(name);
   return !!def && fs.existsSync(path.join(__dirname, '../../voice-clones', def.src));
 }
 
@@ -1034,6 +1047,7 @@ module.exports.orConfigured = orConfigured;
 module.exports.orGrandpaReady = orGrandpaReady;
 module.exports.ttsAvailable = () => config.TTS_AVAILABLE || orGrandpaReady();
 module.exports.orCloneAvailable = orCloneAvailable;
+module.exports.clearCloneCache = clearCloneCache;
 module.exports.orAudioExists = orAudioExists;
 module.exports.audioUrlOr = audioUrlOr;
 module.exports.generateOpenRouterVariant = generateOpenRouterVariant;

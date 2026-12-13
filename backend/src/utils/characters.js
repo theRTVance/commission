@@ -1,109 +1,150 @@
 /**
- * The three review characters: who they are, how their lines are cleaned for
- * display, how the SPOKEN text differs from the DISPLAY text, and how a line is
- * turned into a cached clip in that character's cloned voice (OpenRouter).
+ * Characters: who they are, how their lines are cleaned for display, how the SPOKEN text differs from the
+ * DISPLAY text, and how a line becomes a cached clip in that character's cloned voice (OpenRouter).
  *
- * Rules decided with the user (2026-11-07) — see memory project_timber_lakes_persona:
+ * Since Character Studio (2026-12-12) every rule here comes from the character's record in
+ * utils/characterRegistry.js (editable in Settings). The exports are unchanged, so callers did not change.
+ * The pre-Studio code is kept in characterLegacy.js and used when CHARACTER_REGISTRY=legacy.
+ *
+ * Rules decided with the user (2026-11-07) — they now live in the seed files backend/src/characters/defaults/:
  *  - never "sweetpea" (any character), never "thongs"
  *  - Catcha: "sausage" is always "emotional support sausage"
  *  - Catcha SAYS "juh-raff" for giraffe (comedy); the screen still shows "giraffe"
- *  - Catcha's mangled-saying ending (e.g. "Oh... the Huge... MANATEE!") only ~1 review in 4, invented by the model
  *  - Timber's "done is good enough" is rationed (the caller passes `allowGoodEnough`)
- *  - Alex is spoken "Aria"
  *  - Do not try to engineer pauses/spacing: one request per line, ellipses become commas.
  */
+if (process.env.CHARACTER_REGISTRY === 'legacy') {
+  module.exports = require('./characterLegacy');
+} else {
+  const registry = require('./characterRegistry');
 
-const CHARACTER_LIST = {
-  grandpa_choreous: {
-    id: 'grandpa_choreous', name: 'Grandpa Choragous', image: '/characters/grandpa.jpg',
-    clone: 'grandpa', speed: null, prefix: '',
-  },
-  timber_lakes: {
-    id: 'timber_lakes', name: 'Timber Lakes', image: '/characters/timber-lakes.jpg',
-    clone: 'timber', speed: 1.08, prefix: '',
-  },
-  catcha: {
-    id: 'catcha', name: 'Catcha', image: '/characters/catcha.jpg',
-    clone: 'catcha', speed: 1.15, prefix: '(excited) ',   // the reference clip is flat; this lifts it
-  },
-  // Agnes, Duchess of Chonk (2026-11-22): posh cat who speaks LAST and only reacts to what the others said.
-  // Rules: docs/character-rules.md. Voice = Fish clone of voice-clones/agnes_chonk.wav (made with ElevenLabs, user-tweaked).
-  agnes_chonk: {
-    id: 'agnes_chonk', name: 'Agnes, Duchess of Chonk', image: '/characters/agnes-chonk.webp',
-    clone: 'agnes', speed: null, prefix: '(haughty)(disdainful) ',
-  },
-};
+  const MANATEE = 'Oh... the Huge... MANATEE!';
+  const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const camel = (name) => 'allow' + name.split('_').map(w => w[0].toUpperCase() + w.slice(1)).join('');
 
-const BANNED = /sweet\s*pea|\bthongs?\b|\b(mongrel|bugger|bloody|piss|drongo|bludger|bogan)\b/i;
-const MANATEE_RE = /\s*Oh[.,… ]+the huge[.,… ]+manatee!?/i;
-const MANATEE = 'Oh... the Huge... MANATEE!';
-const GOOD_ENOUGH_RE = /[^.!?]*done is good enough[^.!?]*[.!?]?/i;
+  // Regexes are rebuilt only when the settings object changes (a save replaces it).
+  const memo = new WeakMap();
+  const cached = (obj, key, make) => {
+    if (!obj || typeof obj !== 'object') return make();
+    let m = memo.get(obj); if (!m) memo.set(obj, (m = {}));
+    return key in m ? m[key] : (m[key] = make());
+  };
+  const wordRe = (words) => (words && words.length ? new RegExp(`\\b(${words.map(w => esc(w).replace(/\\? /g, '\\s*')).join('|')})\\b`, 'i') : null);
 
-/** Display-safe text for one line. Returns '' if it can't be made safe (caller falls back). */
-function cleanLine(characterId, text, { allowManatee = false, allowGoodEnough = false } = {}) {
-  let t = String(text || '')
-    .replace(/[*_`#]/g, '')
-    .replace(characterId === 'agnes_chonk' ? /\s*[\[(][a-z ]{3,20}[\])]\s*/gi : /$^/, ' ')   // Agnes: never show delivery tags like [sarcastically]
-    .replace(/,?\s*sweet\s*pea\b[,.!?]?/gi, '')
-    .replace(/\s{2,}/g, ' ').trim();
-  if (characterId === 'catcha') {
-    t = t.replace(/\b(?<!support )sausages?\b/gi, m => (m === m.toUpperCase() ? 'EMOTIONAL SUPPORT ' : 'emotional support ') + m);
+  const globals = () => registry.globalSettings();
+  const safety = () => globals().kid_safety || {};
+
+  /** The always-rejected test. Built from the old pattern (kept verbatim) plus any words added in Settings. */
+  function bannedRe() {
+    const k = safety();
+    return cached(k, 'banned', () => {
+      const parts = [];
+      if (k.legacy_reject_pattern) parts.push(k.legacy_reject_pattern);
+      if (k.reject_words && k.reject_words.length) parts.push(`\\b(${k.reject_words.map(esc).join('|')})\\b`);
+      return parts.length ? new RegExp(parts.join('|'), 'i') : /$^/;
+    });
   }
-  if (characterId === 'timber_lakes' && !allowGoodEnough) t = t.replace(GOOD_ENOUGH_RE, '').replace(/\s{2,}/g, ' ').trim();
-  if (BANNED.test(t)) return '';
-  // Australian slang is Timber's alone; Grandpa is American folksy.
-  if (characterId === 'grandpa_choreous' && /\b(mate|beaut|crikey|strewth|arvo|brekky|ripper|reckon)\b/i.test(t)) return '';
-  // Length caps keep the audio snappy (words): the model overshoots the prompt's limits.
-  const words = t.split(/\s+/).length;
-  const cap = { grandpa_choreous: 55, timber_lakes: 50, catcha: 40, agnes_chonk: 45 }[characterId];
-  if (cap && words > cap) return '';
-  return t;
-}
-
-/** What the voice actually reads. Display text is untouched. */
-function spokenText(characterId, text) {
-  if (characterId === 'catcha') {
-    t = t.replace(/giraffe/gi, 'juh-raff');          // comedy: the dog says it wrong on purpose
+  function stripRe() {
+    const k = safety();
+    return cached(k, 'strip', () => (k.strip_words && k.strip_words.length
+      ? new RegExp(`,?\\s*(?:${k.strip_words.map(w => esc(w).replace(/\\? /g, '\\s*')).join('|')})\\b[,.!?]?`, 'gi') : null));
   }
-  if (characterId === 'agnes_chonk') {
-    t = t.replace(/\b(darling|dear boy|dear heart|dear thing|poor lamb|poor dear|my poor fellow)\b/gi, m => `(sarcastic) ${m}`);   // user rules: "darling" and "dear boy" are ALWAYS sarcastic
+
+  /** Display-safe text for one line. Returns '' if it can't be made safe (caller falls back). */
+  function cleanLine(characterId, text, opts = {}) {
+    const c = registry.get(characterId);
+    const r = (c && c.rules) || {};
+    let t = String(text || '').replace(/[*_`#]/g, '');
+    if (r.strip_delivery_tags) t = t.replace(/\s*[\[(][a-z ]{3,20}[\])]\s*/gi, ' ');   // never show delivery tags like [sarcastically]
+    const sp = stripRe();
+    if (sp) t = t.replace(sp, '');
+    t = t.replace(/\s{2,}/g, ' ').trim();
+    for (const s of r.display_swaps || []) {
+      const re = cached(s, 'display', () => new RegExp(`\\b(?<!${esc(s.unless_after || '')})${esc(s.word)}${s.plural ? 's?' : ''}\\b`, 'gi'));
+      if (!s.unless_after) { /* no lookbehind needed */ }
+      t = t.replace(re, m => (m === m.toUpperCase() ? s.prepend.toUpperCase() : s.prepend) + m);
+    }
+    // a rationed line (e.g. "done is good enough") is cut out unless the caller says it is allowed this time
+    for (const ra of (c && c.rations) || []) {
+      if (!ra.strip_phrase || opts[camel(ra.name)]) continue;
+      const re = cached(ra, 'strip', () => new RegExp(`[^.!?]*${esc(ra.strip_phrase)}[^.!?]*[.!?]?`, 'i'));
+      t = t.replace(re, '').replace(/\s{2,}/g, ' ').trim();
+    }
+    if (bannedRe().test(t)) return '';
+    if (r.reject_words && r.reject_words.length && wordRe(r.reject_words).test(t)) return '';   // e.g. Grandpa is American: no Australian slang
+    // Length caps keep the audio snappy (words): the model overshoots the prompt's limits.
+    const words = t.split(/\s+/).length;
+    if (r.max_words && words > r.max_words) return '';
+    return t;
   }
-  // One request per line; the model mis-voices fragments split at ellipses.
-  return t.replace(/\.{2,}|…/g, ',').replace(/,\s*,/g, ',').replace(/\s{2,}/g, ' ').trim();
-}
 
-/** True when this install has everything needed to speak as `characterId`. */
-function canSpeak(characterId) {
-  const tts = require('../routes/tts');
-  const c = CHARACTER_LIST[characterId];
-  return !!c && tts.orConfigured() && tts.orCloneAvailable(c.clone);
-}
+  /** What the voice actually reads. Display text is untouched. */
+  function spokenText(characterId, text) {
+    const c = registry.get(characterId);
+    let t = String(text || '');
+    const swap = (s) => {
+      const re = cached(s, 'spoken', () => new RegExp(s.whole_word === false ? esc(s.from) : `\\b${esc(s.from)}\\b`, 'gi'));
+      t = t.replace(re, () => s.to);
+    };
+    (globals().spoken_swaps || []).forEach(swap);
+    if (c) {
+      (c.voice.spoken_swaps || []).forEach(swap);
+      for (const p of c.voice.spoken_prefix_words || []) {
+        const re = cached(p, 'prefix', () => new RegExp(`\\b(${p.words.map(esc).join('|')})\\b`, 'gi'));
+        t = t.replace(re, m => `${p.prefix}${m}`);
+      }
+    }
+    // One request per line; the model mis-voices fragments split at ellipses.
+    return t.replace(/\.{2,}|…/g, ',').replace(/,\s*,/g, ',').replace(/\s{2,}/g, ' ').trim();
+  }
 
-/**
- * Render (or fetch from cache) one line in the character's voice.
- * @returns {Promise<string>} the clip URL (/uploads/audio/...)
- */
-async function renderLine(characterId, displayText) {
-  const tts = require('../routes/tts');
-  const c = CHARACTER_LIST[characterId];
-  if (!c) throw new Error(`Unknown character ${characterId}`);
-  const v = { ...tts.OR_DEFAULTS, voice: '', clone: c.clone, speed: c.speed, prefix: c.prefix };
-  const spoken = spokenText(characterId, displayText);
-  const r = await tts.generateOpenRouterVariant(spoken, v);
-  return r.url;
-}
+  const view = (c) => ({ id: c.id, name: c.name, image: c.image, clone: c.voice.clone, speed: c.voice.speed ?? null, prefix: c.voice.prefix || '', key: c.key, short_name: c.short_name });
+  /** Live view of the registry shaped like the old CHARACTER_LIST: CHARACTER_LIST[id] -> { id, name, image, clone, speed, prefix }. */
+  const CHARACTER_LIST = new Proxy({}, {
+    get: (_t, id) => (typeof id === 'string' && registry.get(id) ? view(registry.get(id)) : undefined),
+    has: (_t, id) => !!registry.get(id),
+    ownKeys: () => registry.list({ all: true }).map(c => c.id),
+    getOwnPropertyDescriptor: (_t, id) => (registry.get(id) ? { enumerable: true, configurable: true, value: view(registry.get(id)) } : undefined),
+  });
 
-function _variant(characterId) {
-  const tts = require('../routes/tts');
-  const c = CHARACTER_LIST[characterId];
-  return { ...tts.OR_DEFAULTS, voice: '', clone: c.clone, speed: c.speed, prefix: c.prefix };
-}
-/** Sync: where a rendered line lives, and whether it is cached yet. */
-function lineUrl(characterId, displayText) {
-  return require('../routes/tts').audioUrlOr(spokenText(characterId, displayText), _variant(characterId));
-}
-function lineExists(characterId, displayText) {
-  return require('../routes/tts').orAudioExists(spokenText(characterId, displayText), _variant(characterId));
-}
+  /** True when this install has everything needed to speak as `characterId`. */
+  /** Has a voice that works, whether or not it is switched on. */
+  function voiceReady(characterId) {
+    const tts = require('../routes/tts');
+    const c = registry.get(characterId);
+    return !!c && tts.orConfigured() && tts.orCloneAvailable(c.voice.clone);
+  }
+  function canSpeak(characterId) {
+    const c = registry.get(characterId);
+    return !!c && c.enabled !== false && voiceReady(characterId);
+  }
 
-module.exports = { CHARACTER_LIST, cleanLine, spokenText, canSpeak, renderLine, lineUrl, lineExists, BANNED, MANATEE };
+  function _variant(characterId) {
+    const tts = require('../routes/tts');
+    const c = CHARACTER_LIST[characterId];
+    return { ...tts.OR_DEFAULTS, voice: '', clone: c.clone, speed: c.speed, prefix: c.prefix };
+  }
+
+  /**
+   * Render (or fetch from cache) one line in the character's voice.
+   * @returns {Promise<string>} the clip URL (/uploads/audio/...)
+   */
+  async function renderLine(characterId, displayText) {
+    const tts = require('../routes/tts');
+    if (!CHARACTER_LIST[characterId]) throw new Error(`Unknown character ${characterId}`);
+    const r = await tts.generateOpenRouterVariant(spokenText(characterId, displayText), _variant(characterId));
+    return r.url;
+  }
+  /** Sync: where a rendered line lives, and whether it is cached yet. */
+  function lineUrl(characterId, displayText) {
+    return require('../routes/tts').audioUrlOr(spokenText(characterId, displayText), _variant(characterId));
+  }
+  function lineExists(characterId, displayText) {
+    return require('../routes/tts').orAudioExists(spokenText(characterId, displayText), _variant(characterId));
+  }
+
+  module.exports = {
+    CHARACTER_LIST, cleanLine, spokenText, canSpeak, voiceReady, renderLine, lineUrl, lineExists,
+    get BANNED() { return bannedRe(); }, MANATEE,
+  };
+}

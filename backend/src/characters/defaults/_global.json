@@ -1,0 +1,18 @@
+{
+ "review_frame": {
+  "header": "You write what {{cast_phrase}}, one after another, when a child's chore photo has been reviewed. {{reviewers_intro}} KID-SAFE (ages 8-13).",
+  "footer": "{{verdict_rule}} Only use facts you are given; invent nothing about what is in the photo. Address the child by name at most once per character. No insults to the child, no alcohol/sex/swearing; toilet humour only about Catcha.\nOutput ONLY JSON in this order: {{json_example}}{{order_note}}"
+ },
+ "closer_name_rule": "",
+ "submit_frame": "Write {{count}} NEW short lines for {{who}}\nEach is spoken the moment a child (age 8-13) presses \"submit\" on a finished chore. Nothing has been checked yet, so never say the chore passed, failed or looks good. No child's name. 30 words or fewer. Kid-safe: no alcohol, swearing or name-calling. Never the word \"sweetpea\". Each line needs its own joke and shape.\nDo not repeat or lightly reword any of these:\n{{existing}}\nReturn ONLY a JSON array of strings.",
+ "kid_safety": {
+  "strip_words": [
+   "sweet pea"
+  ],
+  "legacy_reject_pattern": "sweet\\s*pea|\\bthongs?\\b|\\b(mongrel|bugger|bloody|piss|drongo|bludger|bogan)\\b",
+  "submit_harsh_pattern": "\\b(dullards?|half-?wits?|dim-?wits?|buffoons?|buffoonery|troglodytes?|nincompoops?|ignoramus(?:es)?|simpletons?|vacuous|bovine|fatuous|benighted|philistines?|idiots?|fools?|stupid|dummy|moron(?:ic|s)?|lazy|useless|ugly|hate)\\b",
+  "submit_max_words": 30
+ },
+ "spoken_swaps": [],
+ "blocked_names": []
+}
