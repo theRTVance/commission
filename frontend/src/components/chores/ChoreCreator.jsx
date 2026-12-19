@@ -120,6 +120,7 @@ export default function ChoreCreator({ onClose, onCreated, onSaved, users, initi
   const [bulkMode, setBulkMode] = useState(false);
   const [bulkProposals, setBulkProposals] = useState(null); // null | {session_key, proposals[], image_count}
   const [detecting, setDetecting] = useState(false);
+  const [detectProgress, setDetectProgress] = useState(null);   // {done,total} while batches run
   const [bulkConfigured, setBulkConfigured] = useState(false);
   const [bulkTier, setBulkTier] = useState('mid');
   const [bulkUsage, setBulkUsage] = useState(0);
@@ -230,8 +231,19 @@ export default function ChoreCreator({ onClose, onCreated, onSaved, users, initi
     if (!images.length && !existingRefImages.length) { setError('Add at least one photo to detect chores'); return; }
 
     setDetecting(true);
+    // More than 4 photos run in batches of 3 on the server; poll so the screen shows it is still working.
+    const nPhotos = images.length + existingRefImages.length;
+    const progressKey = `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+    setDetectProgress({ done: 0, total: nPhotos > 4 ? Math.ceil(nPhotos / 3) : 1 });
+    const poll = setInterval(async () => {
+      try {
+        const p = await api.get(`/chores/bulk-detect/progress/${progressKey}`);
+        if (p && p.total > 0) setDetectProgress({ done: p.done, total: p.total });
+      } catch { /* a missed poll is fine */ }
+    }, 1500);
     try {
       const fd = new FormData();
+      fd.append('progress_key', progressKey);
       images.forEach(f => fd.append('images', f));
       if (existingRefImages.length > 0) {
         fd.append('existing_image_paths', JSON.stringify(existingRefImages.map(i => i.image_path)));
@@ -244,6 +256,8 @@ export default function ChoreCreator({ onClose, onCreated, onSaved, users, initi
     } catch (err) {
       setError(err.message || 'Bulk detection failed');
     } finally {
+      clearInterval(poll);
+      setDetectProgress(null);
       setDetecting(false);
     }
   }
@@ -453,7 +467,7 @@ export default function ChoreCreator({ onClose, onCreated, onSaved, users, initi
         <h2 style={{ flex:1 }}>{isEdit ? '✏️ Edit Chore' : 'New Chore'}</h2>
         {bulkMode ? (
           <button className="btn btn-primary" onClick={handleBulkDetect} disabled={detecting}>
-            {detecting ? '⏳ Detecting…' : '🔍 Detect & Create'}
+            {detecting ? (detectProgress ? `⏳ ${detectProgress.done} of ${detectProgress.total} done — waiting on returns…` : '⏳ Detecting…') : '🔍 Detect & Create'}
           </button>
         ) : (
           <button className="btn btn-primary" onClick={handleSave} disabled={saving}>

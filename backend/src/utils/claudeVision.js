@@ -287,12 +287,39 @@ async function detectChoresInImage(imageBuffer, mimeType = 'image/webp', hasMark
   return detect([{ buffer: imageBuffer, mimeType, originalname: hasMarkup ? 'markup' : '' }], tier, opts);
 }
 
+// BATCHING (2026-12-19): one reply listing every chore for 10-16 photos got cut off by max_tokens and
+// parseJsonArray's salvage quietly kept only the first photos' chores. Up to BATCH_LIMIT photos go in one call;
+// more than that go in batches of BATCH_SIZE. Any failed batch throws, so nothing is silently lost.
+// Trade-off: a duplicate angle that lands in a different batch is no longer merged into one chore.
+const BATCH_LIMIT = 4;
+const BATCH_SIZE = 3;
+function batchCount(n) { return n > BATCH_LIMIT ? Math.ceil(n / BATCH_SIZE) : 1; }
+
 async function detectChoresInImages(imageEntries, tier = 'mid', opts = {}) {
-  return detect(imageEntries, tier, opts);
+  const { onProgress, ...detectOpts } = opts;
+  const total = batchCount(imageEntries.length);
+  if (total === 1) {
+    const out = await detect(imageEntries, tier, detectOpts);
+    if (onProgress) onProgress(1, 1);
+    return out;
+  }
+  const all = [];
+  for (let b = 0; b < total; b++) {
+    const offset = b * BATCH_SIZE;
+    const part = await detect(imageEntries.slice(offset, offset + BATCH_SIZE), tier, detectOpts);
+    for (const p of part) {
+      p.image_index += offset;
+      p.alt_image_indices = (p.alt_image_indices || []).map(i => i + offset);
+      all.push(p);
+    }
+    bboxLog({ stage: 'batch_done', batch: b + 1, of: total, items: part.length });
+    if (onProgress) onProgress(b + 1, total);
+  }
+  return all;
 }
 
 module.exports = {
-  detectChoresInImage, detectChoresInImages, isConfigured, TIER_MODELS, bboxLog,
+  detectChoresInImage, detectChoresInImages, batchCount, isConfigured, TIER_MODELS, bboxLog,
   _buildPrompt: buildPrompt, _normalizeBox: normalizeBox, _parseJsonArray: parseJsonArray, _salvageObjects: salvageObjects,
   get _client() { return _testClient; }, set _client(v) { _testClient = v; },
 };

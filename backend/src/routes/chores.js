@@ -604,6 +604,15 @@ function bulkRateCheck(userId) {
   return entry.count <= 10;
 }
 
+// Progress for the waiting screen: the app sends a progress_key with the upload and polls this while the
+// batches run. In memory only; entries expire on their own.
+const _bulkProgress = new Map();   // key -> { userId, done, total, ts }
+router.get('/bulk-detect/progress/:key', requireAuth, requireParent, (req, res) => {
+  const p = _bulkProgress.get(req.params.key);
+  if (!p || p.userId !== req.user.id) return res.json({ done: 0, total: 0 });
+  res.json({ done: p.done, total: p.total });
+});
+
 // ── POST /api/chores/bulk-detect — DETECTION ONLY (no DB writes) ────────────
 // Returns proposals: [{task_name, notes, bbox, image_index}]
 // Images are temporarily stored on disk for the confirm step.
@@ -670,8 +679,12 @@ router.post('/bulk-detect', requireAuth, requireParent, upload.array('images', 2
     // Cost is identical to per-image: image tokens are the same regardless of batching.
     let rawDetected = [];
     try {
+      const pKey = /^[\w-]{8,64}$/.test(String(req.body.progress_key || '')) ? req.body.progress_key : null;
+      const onProgress = (done, total) => { if (pKey) _bulkProgress.set(pKey, { userId: req.user.id, done, total }); };
+      onProgress(0, claudeVision.batchCount(imageEntries.length));
+      if (pKey) setTimeout(() => _bulkProgress.delete(pKey), 15 * 60 * 1000).unref();
       rawDetected = await claudeVision.detectChoresInImages(
-        imageEntries, tier, { guideRails: guide_rails, bulkNotes: bulk_notes }
+        imageEntries, tier, { guideRails: guide_rails, bulkNotes: bulk_notes, onProgress }
       );
     } catch (err) {
       // Used to be swallowed: a dead API looked like "no tasks detected" and still counted toward usage.
