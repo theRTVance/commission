@@ -2123,7 +2123,7 @@ router.post('/:id/approve', requireAuth, requireParent, async (req, res) => {
     await sendNotificationToUser(chore.assigned_user_id, {
       title: `Approved: ${chore.task_name}`,
       body: chore.is_paid_chore
-        ? `${config.CURRENCY_SYMBOL}${(chore.base_units * chore.rate_per_unit).toFixed(2)} pending payout on ${payoutDate}`
+        ? `${config.CURRENCY_SYMBOL}${(Number(chore.adjusted_units ?? chore.base_units) * chore.rate_per_unit).toFixed(2)} pending payout on ${payoutDate}`
         : 'Chore marked complete',
       tag: `approved-${choreId}`,
       data: { choreId, type: 'approved' },
@@ -2209,6 +2209,64 @@ router.post('/:id/reject', requireAuth, requireParent, async (req, res) => {
       ],
     }, { urgent: true });
 
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Database error' });
+  }
+});
+
+// ── POST /api/chores/:id/force-submit — parent override: mark the chore submitted without the child doing it ──
+// For when a parent edits a chore (pay, schedule) and it lands back on "assigned", or the child can't submit.
+// No photo needed, no AI review, no "submitted" push to parents (the parent is the one doing it). It then follows
+// the normal path: parent approves → payout. Use /no-pay first if it should pay $0.
+router.post('/:id/force-submit', requireAuth, requireParent, async (req, res) => {
+  const choreId = req.params.id;
+  try {
+    const { rows } = await db.query('SELECT * FROM chores WHERE id=$1 AND deleted_at IS NULL', [choreId]);
+    if (!rows.length) return res.status(404).json({ error: 'Chore not found' });
+    const chore = rows[0];
+    if (!['assigned', 'rejected'].includes(chore.status)) {
+      return res.status(400).json({ error: `Cannot force-submit a chore with status '${chore.status}'` });
+    }
+    await db.query(
+      `UPDATE chores SET status='submitted', submitted_units=COALESCE(submitted_units, base_units), submitted_at=NOW(),
+              submitted_late=FALSE, updated_at=NOW() WHERE id=$1`, [choreId]);
+    await logAction(choreId, req.user.id, req.user.name, 'submitted', `Marked submitted by ${req.user.name} (parent override)`);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Database error' });
+  }
+});
+
+// ── POST /api/chores/:id/no-pay — parent override: chore still has to be done/submitted, but pays $0 ──
+// Sets adjusted_units=0 (the payout, bank pending totals and every payment display already honour it) and
+// records the reason. Does NOT change status, so the normal submit → approve flow still runs and the payout
+// writes a $0 ledger row. {undo:true} restores full pay. Never touches a paid chore.
+router.post('/:id/no-pay', requireAuth, requireParent, async (req, res) => {
+  const choreId = req.params.id;
+  const undo = req.body.undo === true;
+  const reason = String(req.body.reason || '').trim();
+  if (!undo && reason.length < config.MIN_ADJUSTMENT_REASON_LENGTH) {
+    return res.status(400).json({ error: `Reason must be at least ${config.MIN_ADJUSTMENT_REASON_LENGTH} characters`, field: 'reason' });
+  }
+  try {
+    const { rows } = await db.query('SELECT * FROM chores WHERE id=$1 AND deleted_at IS NULL', [choreId]);
+    if (!rows.length) return res.status(404).json({ error: 'Chore not found' });
+    const chore = rows[0];
+    if (!['assigned', 'submitted', 'rejected', 'payment_adjusted', 'approved'].includes(chore.status)) {
+      return res.status(400).json({ error: `Cannot change pay on a chore with status '${chore.status}'` });
+    }
+    if (undo) {
+      await db.query(
+        `UPDATE chores SET adjusted_units=NULL, adjustment_reason=NULL,
+                status = CASE WHEN status='payment_adjusted' THEN 'submitted' ELSE status END, updated_at=NOW() WHERE id=$1`, [choreId]);
+      await logAction(choreId, req.user.id, req.user.name, 'units_adjusted', 'No-pay override removed');
+    } else {
+      await db.query(`UPDATE chores SET adjusted_units=0, adjustment_reason=$1, updated_at=NOW() WHERE id=$2`, [reason, choreId]);
+      await logAction(choreId, req.user.id, req.user.name, 'units_adjusted', `No-pay override: ${reason}`, { units: chore.adjusted_units ?? chore.base_units }, { units: 0 });
+    }
     res.json({ ok: true });
   } catch (err) {
     console.error(err);

@@ -16,6 +16,7 @@ import MyProgressTab from '../child/MyProgressTab';
 import BankTab from './BankTab';
 import ParentHubTab from './ParentHubTab';
 import UsersTab from './UsersTab';
+import BoardTab from './BoardTab';
 import SettingsTab, { restoreFontPreference } from '../SettingsTab';
 import CompleteHistory from '../CompleteHistory';
 import AdminTab from '../AdminTab';
@@ -90,6 +91,7 @@ export default function ParentApp() {
   const [notifChore, setNotifChore] = useState(null);
   const [notifUsers, setNotifUsers] = useState([]);
   const { user, logout } = useAuth();
+  const myTabs = [...TABS, { id: 'board', icon: '💰', label: 'Bounty' }];   // Bounty Board: everyone (admin-only was just the test phase)
   usePush();
   const { counts } = useNotifications();
 
@@ -252,6 +254,7 @@ export default function ParentApp() {
       {activeTab === 'bank'     && <BankTab />}
       {activeTab === 'hub'      && <ParentHubTab />}
       {activeTab === 'users'    && <UsersTab />}
+      {activeTab === 'board'    && <BoardTab />}
       {activeTab === 'settings' && <SettingsTab />}
       {activeTab === 'admin'    && <AdminTab />}
       {activeTab === 'history'  && (
@@ -262,7 +265,7 @@ export default function ParentApp() {
         </div>
       )}
 
-      <BottomNav tabs={TABS} active={TABS.some(t=>t.id===activeTab) ? activeTab : null} onChange={setActiveTab} />
+      <BottomNav tabs={myTabs} active={myTabs.some(t=>t.id===activeTab) ? activeTab : null} onChange={setActiveTab} />
       {showQR && <QRModal onClose={() => setShowQR(false)} />}
 
       {notifChore && (

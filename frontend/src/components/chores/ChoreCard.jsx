@@ -89,7 +89,7 @@ export default function ChoreCard({ chore, onClick, onApprove, locked }) {
       <div className="chore-card" style={{ opacity:.5, cursor:'default', userSelect:'none' }}>
         <div className="chore-card-header">
           <span style={{ fontSize:'1.3rem' }}>🔒</span>
-          <div className="chore-card-title">{chore.task_name}</div>
+          <div className="chore-card-title">{chore.bounty_id ? '💰 ' : ''}{chore.task_name}</div>
           {chore.is_paid_chore !== false && (
             <span className="chore-card-amount">{currency((chore.adjusted_units || chore.base_units) * chore.rate_per_unit)}</span>
           )}

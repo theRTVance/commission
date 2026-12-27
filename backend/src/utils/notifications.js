@@ -171,7 +171,7 @@ async function sendNotificationToRole(role, payload, opts = {}) {
       );
       extraAdmins = admins;
     }
-    const allIds = [...new Set([...rows, ...extraAdmins].map(r => r.id))];
+    const allIds = [...new Set([...rows, ...extraAdmins].map(r => r.id))].filter(id => id !== opts.excludeUserId);
     for (const id of allIds) {
       await sendNotificationToUser(id, payload, opts);
     }

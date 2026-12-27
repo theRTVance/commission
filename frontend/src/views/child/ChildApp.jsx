@@ -6,6 +6,7 @@ import { api } from '../../utils/api';
 import ChoreListTab from './ChoreListTab';
 import MyProgressTab from './MyProgressTab';
 import BankTab from './BankTab';
+import BoardTab from '../parent/BoardTab';
 import { useAuth } from '../../hooks/useAuth';
 import { usePush } from '../../hooks/usePush';
 import { useNotifications } from '../../hooks/useNotifications';
@@ -19,6 +20,7 @@ const TABS = [
   { id: 'chores',   icon: '📋', label: 'Chores'  },
   { id: 'progress', icon: '📊', label: 'Progress' },
   { id: 'bank',     icon: '🏦', label: 'Bank'     },
+  { id: 'board',    icon: '💰', label: 'Bounty'   },
 ];
 
 function UserDropdown({ onSelect, onClose }) {
@@ -198,6 +200,7 @@ export default function ChildApp() {
       {activeTab === 'chores'   && <ChoreListTab />}
       {activeTab === 'progress' && <MyProgressTab />}
       {activeTab === 'bank'     && <BankTab />}
+      {activeTab === 'board'    && <BoardTab />}
       {activeTab === 'settings' && <SettingsTab />}
 
       <BottomNav tabs={TABS} active={TABS.some(t=>t.id===activeTab) ? activeTab : null} onChange={setActiveTab} />

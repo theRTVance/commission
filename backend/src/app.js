@@ -42,6 +42,7 @@ app.use('/api/auth',                    require('./routes/auth'));
 app.use('/api/auth/webauthn',           require('./routes/webauthn'));
 app.use('/api/devices',                 require('./routes/devices'));
 app.use('/api/chores',        require('./routes/chores'));
+app.use('/api/bounties',      require('./routes/bounties'));   // Bounty Board (migration 034)
 app.use('/api/predefined',    require('./routes/predefined'));
 app.use('/api/users',         require('./routes/users'));
 app.use('/api/notifications', require('./routes/notifications'));

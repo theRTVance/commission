@@ -83,7 +83,8 @@ after(async () => {
 // ── Route access tests (from feature-roles.json) ─────────────────────────────
 
 // Routes that destroy test state (e.g. logout deletes the session cookie we need)
-const DESTRUCTIVE_ROUTES = new Set(['POST /api/auth/logout']);
+// Bounty writes create/claim real rows in the live DB, so they are skipped like logout.
+const DESTRUCTIVE_ROUTES = new Set(['POST /api/auth/logout', 'POST /api/bounties', 'DELETE /api/bounties/__BOUNTY_ID__', 'POST /api/bounties/__BOUNTY_ID__/claim']);
 
 describe('Route access control', () => {
   for (const spec of SPEC.routes) {
@@ -95,7 +96,8 @@ describe('Route access control', () => {
       test(`${spec.method} ${spec.path} → ${role} expects ${expectedStatus}`, async () => {
         const path = spec.path
           .replace('__CHORE_ID__', testChoreId ?? 0)
-          .replace('__USER_ID__',  testUserId  ?? 0);
+          .replace('__USER_ID__',  testUserId  ?? 0)
+          .replace('__BOUNTY_ID__', 0);
 
         let req = request(app)[spec.method.toLowerCase()](path)
           .set('Cookie', cookies[role] ?? '')

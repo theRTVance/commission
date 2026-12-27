@@ -225,6 +225,27 @@ export default function ChoreDetail({ chore: initialChore, onClose, onRefresh, u
     onClose();
   }
 
+  // Parent override: the chore still has to be done and submitted, but it pays $0.
+  async function handleNoPay() {
+    const reason = window.prompt('Pay $0 for this chore. Reason?', "Didn't attend school");
+    if (reason === null) return;
+    if (reason.trim().length < MIN_REASON) { alert(`Reason needs at least ${MIN_REASON} characters`); return; }
+    try { await api.post(`/chores/${chore.id}/no-pay`, { reason: reason.trim() }); } catch (e) { alert(e.message || 'Failed'); return; }
+    onRefresh();
+    onClose();
+  }
+  async function handleForceSubmit() {
+    if (!window.confirm('Mark this chore as submitted for the child? It will go to your approval list.')) return;
+    try { await api.post(`/chores/${chore.id}/force-submit`); } catch (e) { alert(e.message || 'Failed'); return; }
+    onRefresh();
+    onClose();
+  }
+  async function handleRestorePay() {
+    try { await api.post(`/chores/${chore.id}/no-pay`, { undo: true }); } catch (e) { alert(e.message || 'Failed'); return; }
+    onRefresh();
+    onClose();
+  }
+
   async function handleAcceptAdj() {
     await api.post(`/chores/${chore.id}/accept-adjustment`);
     onRefresh();
@@ -915,16 +936,35 @@ export default function ChoreDetail({ chore: initialChore, onClose, onRefresh, u
           </section>
         )}
 
-        {/* ── PARENT: OVERRIDE APPROVE REJECTED CHORE ── */}
-        {isParent && chore.status === 'rejected' && (
+        {/* ── PARENT: OVERRIDE DECISION (approve a rejected chore; or pay $0 but still require the chore) ── */}
+        {isParent && (['assigned','rejected'].includes(chore.status) || (chore.is_paid_chore && ['submitted','payment_adjusted','approved'].includes(chore.status))) && (
           <section>
             <div className="section-header">👨‍👩‍👧 Override Decision</div>
-            <p style={{ fontSize:'.88rem', color:'var(--text2)', marginBottom:'.75rem' }}>
-              This chore was rejected. You can approve it directly without requiring resubmission.
-            </p>
-            <button className="btn btn-success w-full" onClick={handleApprove}>
-              ✓ Override &amp; Approve
-            </button>
+            {chore.status === 'rejected' && (
+              <>
+                <p style={{ fontSize:'.88rem', color:'var(--text2)', marginBottom:'.75rem' }}>
+                  This chore was rejected. You can approve it directly without requiring resubmission.
+                </p>
+                <button className="btn btn-success w-full" style={{ marginBottom:'.5rem' }} onClick={handleApprove}>
+                  ✓ Override &amp; Approve
+                </button>
+              </>
+            )}
+            {['assigned','rejected'].includes(chore.status) && (
+              <button className="btn btn-warning w-full" style={{ marginBottom:'.5rem' }} onClick={handleForceSubmit}>
+                ⏩ Force submit (no resubmit needed)
+              </button>
+            )}
+            {chore.is_paid_chore && (chore.adjusted_units != null && Number(chore.adjusted_units) === 0 ? (
+              <>
+                <p style={{ fontSize:'.88rem', color:'var(--text2)', marginBottom:'.5rem' }}>
+                  Pays $0{chore.adjustment_reason ? ` — ${chore.adjustment_reason}` : ''}. Still has to be submitted.
+                </p>
+                <button className="btn btn-secondary w-full" onClick={handleRestorePay}>💲 Restore pay</button>
+              </>
+            ) : (
+              <button className="btn btn-secondary w-full" onClick={handleNoPay}>🚫 Override: No pay (still must submit)</button>
+            ))}
           </section>
         )}
 
